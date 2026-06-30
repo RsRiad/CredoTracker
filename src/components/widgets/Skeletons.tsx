@@ -99,3 +99,61 @@ export function SkeletonDashboard() {
     </div>
   )
 }
+
+export function SkeletonWorkLogsAdmin() {
+  return (
+    <div className="space-y-6 animate-pulse select-none">
+      {/* Title & Tabs Skeleton */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/55 pb-4">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-64 rounded-xl" />
+          <Skeleton className="h-4 w-96 rounded-xl" />
+        </div>
+        <Skeleton className="h-10 w-80 rounded-2xl" />
+      </div>
+
+      {/* 4 Cards Stats Grid Skeleton */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="rounded-2xl border border-border bg-card p-5 space-y-3">
+            <Skeleton className="h-3 w-28 rounded-md" />
+            <Skeleton className="h-7 w-20 rounded-md" />
+            <Skeleton className="h-3.5 w-36 rounded-md" />
+          </div>
+        ))}
+      </div>
+
+      {/* Gamified Badges Container Skeleton */}
+      <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+        <div className="flex items-center gap-2 border-b border-border/55 pb-3">
+          <Skeleton className="size-5 rounded-md" />
+          <Skeleton className="h-5 w-40 rounded-md" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="flex gap-4 p-4 border border-border/60 rounded-xl bg-muted/10">
+              <Skeleton className="size-10 rounded-xl shrink-0" />
+              <div className="space-y-2 flex-1">
+                <Skeleton className="h-4 w-32 rounded-md" />
+                <Skeleton className="h-3 w-full rounded-md" />
+                <Skeleton className="h-3 w-4/5 rounded-md" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Charts Section Skeleton */}
+      {/* <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+          <Skeleton className="h-5 w-48 rounded-md" />
+          <Skeleton className="h-64 w-full rounded-xl" />
+        </div>
+        <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+          <Skeleton className="h-5 w-44 rounded-md" />
+          <Skeleton className="h-64 w-full rounded-xl" />
+        </div>
+      </div> */}
+    </div>
+  )
+}

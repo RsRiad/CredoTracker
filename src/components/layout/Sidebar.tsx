@@ -15,6 +15,7 @@ import {
   Settings,
   X,
   ChevronRight,
+  FileText,
 } from "lucide-react"
 
 interface SidebarProps {
@@ -28,6 +29,7 @@ const adminLinks = [
   { label: "Tasks", href: "/admin/tasks", icon: ClipboardList },
   { label: "Employees", href: "/admin/employees", icon: Users },
   { label: "Interns", href: "/admin/interns", icon: GraduationCap },
+  { label: "Work Logs", href: "/admin/work-logs", icon: FileText },
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ]
 

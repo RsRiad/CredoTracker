@@ -3,10 +3,12 @@
 import { useState, useEffect } from "react"
 import { useAuth } from "@/components/providers/auth-provider"
 import { StatCard } from "@/components/widgets/StatCard"
-import { ClipboardList, CheckCircle, Clock, FolderOpen } from "lucide-react"
+import { ClipboardList, CheckCircle, Clock, FolderOpen, ChevronRight } from "lucide-react"
 import type { ApiEmployee } from "@/lib/types"
 import type { ApiTask } from "@/lib/types"
 import { EmployeeRecentTasks } from "./_components/EmployeeRecentTasks"
+import { toast } from "sonner"
+import Link from "next/link"
 
 export default function EmployeeDashboard() {
   const { profile, loading: authLoading } = useAuth()
@@ -16,6 +18,23 @@ export default function EmployeeDashboard() {
   const [error, setError] = useState("")
 
   const isLoading = authLoading || (profile?.role === "employee" && loadingData)
+
+  const handleUpdateStatus = async (taskId: string, status: ApiTask["status"]) => {
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) throw new Error("Failed to update task status")
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status } : t))
+      )
+      toast.success("Task status updated")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update task status")
+    }
+  }
 
   useEffect(() => {
     if (authLoading) return
@@ -133,7 +152,28 @@ export default function EmployeeDashboard() {
         />
       </div>
 
-      <EmployeeRecentTasks tasks={tasks} />
+      {/* Daily Work Log CTA Section */}
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="size-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <ClipboardList className="size-6" />
+          </div>
+          <div>
+            <h3 className="font-semibold text-base">Daily Work Log / Activity Journal</h3>
+            <p className="text-sm text-muted-foreground">
+              Maintain transparency and record the work you completed today. Edit or update anytime before 11:59 PM.
+            </p>
+          </div>
+        </div>
+        <Link href="/employee/work-logs" className="w-full sm:w-auto shrink-0">
+          <button className="w-full sm:w-auto h-10 px-4 rounded-xl bg-primary hover:bg-primary/95 text-primary-foreground text-sm font-semibold tracking-tight transition-colors flex items-center justify-center gap-2 cursor-pointer">
+            Go to Work Log
+            <ChevronRight className="size-4" />
+          </button>
+        </Link>
+      </div>
+
+      <EmployeeRecentTasks tasks={tasks} onUpdateStatus={handleUpdateStatus} />
     </>
   )
 }

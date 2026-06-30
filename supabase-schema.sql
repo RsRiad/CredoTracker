@@ -210,3 +210,41 @@ CREATE POLICY "System insert notifications"
 CREATE POLICY "Users update own notifications"
   ON public.notifications FOR UPDATE
   USING (auth.uid() = user_id);
+
+-- ── WORK LOGS ──────────────────────────────────────────────────────────
+CREATE TABLE public.work_logs (
+  id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id          UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  date             DATE NOT NULL DEFAULT CURRENT_DATE,
+  work_type        TEXT NOT NULL,
+  description      TEXT NOT NULL,
+  output           TEXT NOT NULL,
+  company_benefit  TEXT NOT NULL,
+  attachment_url   TEXT,
+  is_editable      BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at       TIMESTAMPTZ DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT unique_user_date UNIQUE (user_id, date)
+);
+
+CREATE INDEX idx_work_logs_user ON public.work_logs(user_id);
+CREATE INDEX idx_work_logs_date ON public.work_logs(date DESC);
+
+ALTER TABLE public.work_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Admins manage all work logs"
+  ON public.work_logs FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+CREATE POLICY "Authenticated users read all work logs"
+  ON public.work_logs FOR SELECT
+  USING (auth.uid() IS NOT NULL);
+
+CREATE POLICY "Users insert own work logs"
+  ON public.work_logs FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users update own work logs for today"
+  ON public.work_logs FOR UPDATE
+  USING (auth.uid() = user_id AND date = CURRENT_DATE);

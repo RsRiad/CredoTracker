@@ -14,7 +14,7 @@ interface Props {
 
 export function EmployeeCard({ employee, onView, onAssignTask }: Props) {
   return (
-    <div className="bg-card text-card-foreground border border-border rounded-2xl p-5 flex flex-col items-stretch relative cursor-pointer shadow-sm hover:shadow-md transition-shadow duration-200">
+    <div className="bg-card text-card-foreground border border-border rounded-2xl p-5 flex flex-col items-stretch relative cursor-default shadow-sm hover:shadow-md transition-shadow duration-200">
       <div className="flex justify-end items-center">
         <div>
           <div className="absolute top-4.5 right-12 text-sm font-semibold text-muted-foreground">

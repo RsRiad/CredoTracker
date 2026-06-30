@@ -15,15 +15,29 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { CheckCircle, Clock } from "lucide-react"
 import type { ApiTask } from "@/lib/types"
 import { statusStyles, priorityStyles, formatDeadline } from "@/lib/tasks"
 
 interface EmployeeRecentTasksProps {
   tasks: ApiTask[]
+  onUpdateStatus: (taskId: string, status: ApiTask["status"]) => void
 }
 
-export function EmployeeRecentTasks({ tasks }: EmployeeRecentTasksProps) {
+export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTasksProps) {
   const recent = tasks.slice(0, 8)
+
+  const handleStatusChange = (taskId: string, value: string) => {
+    if (value !== "pending" && value !== "in-progress" && value !== "completed" && value !== "missed") return
+    onUpdateStatus(taskId, value)
+  }
 
   if (recent.length === 0) {
     return (
@@ -55,25 +69,18 @@ export function EmployeeRecentTasks({ tasks }: EmployeeRecentTasksProps) {
         <div className="hidden md:block">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/50">
-                <TableHead className="pl-5 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Task
-                </TableHead>
-                <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Priority
-                </TableHead>
-                <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Deadline
-                </TableHead>
-                <TableHead className="pr-5 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Status
-                </TableHead>
+              <TableRow className="border-b border-border">
+                <TableHead className="pl-5 py-3 text-sm font-semibold text-foreground">Task</TableHead>
+                <TableHead className="py-3 text-sm font-semibold text-foreground">Priority</TableHead>
+                <TableHead className="py-3 text-sm font-semibold text-foreground">Deadline</TableHead>
+                <TableHead className="py-3 text-sm font-semibold text-foreground">Status</TableHead>
+                <TableHead className="pr-5 py-3 text-sm font-semibold text-foreground text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {recent.map((task) => (
-                <TableRow key={task.id}>
-                  <TableCell className="pl-5">
+                <TableRow key={task.id} className="border-b border-border hover:bg-muted/50 transition-colors">
+                  <TableCell className="pl-5 py-4">
                     <p className="font-medium text-foreground">{task.title}</p>
                     {task.description && (
                       <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
@@ -81,7 +88,7 @@ export function EmployeeRecentTasks({ tasks }: EmployeeRecentTasksProps) {
                       </p>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="py-4">
                     <Badge
                       variant="outline"
                       className={`text-xs font-medium border-none ${priorityStyles[task.priority].classes}`}
@@ -89,16 +96,51 @@ export function EmployeeRecentTasks({ tasks }: EmployeeRecentTasksProps) {
                       {task.priority}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
+                  <TableCell className="py-4 text-muted-foreground text-sm">
                     {formatDeadline(task.deadline)}
                   </TableCell>
-                  <TableCell className="pr-5">
+                  <TableCell className="py-4">
                     <Badge
                       variant="outline"
                       className={`text-xs font-medium border-none ${statusStyles[task.status].classes}`}
                     >
                       {statusStyles[task.status].label}
                     </Badge>
+                  </TableCell>
+                  <TableCell className="pr-5 py-4 text-right">
+                    {task.status !== "completed" && task.status !== "missed" ? (
+                      <Select
+                        value={task.status}
+                        onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
+                      >
+                        <SelectTrigger className="h-8 w-auto min-w-[110px] inline-flex">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="in-progress">
+                            <span className="flex items-center gap-1.5">
+                              <Clock className="size-3.5 text-blue-500" />
+                              In Progress
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="completed">
+                            <span className="flex items-center gap-1.5">
+                              <CheckCircle className="size-3.5 text-emerald-500" />
+                              Completed
+                            </span>
+                          </SelectItem>
+                          {task.status === "in-progress" && (
+                            <SelectItem value="pending">
+                              <span className="flex items-center gap-1.5">Back to Pending</span>
+                            </SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">
+                        {task.status === "completed" ? "Done" : "Overdue"}
+                      </span>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -109,7 +151,7 @@ export function EmployeeRecentTasks({ tasks }: EmployeeRecentTasksProps) {
         {/* Mobile cards */}
         <div className="divide-y md:hidden">
           {recent.map((task) => (
-            <div key={task.id} className="px-4 py-3.5 space-y-2">
+            <div key={task.id} className="px-4 py-3.5 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium leading-tight">{task.title}</p>
                 <Badge
@@ -120,13 +162,50 @@ export function EmployeeRecentTasks({ tasks }: EmployeeRecentTasksProps) {
                 </Badge>
               </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <Badge
-                  variant="outline"
-                  className={`text-xs font-medium border-none ${priorityStyles[task.priority].classes}`}
-                >
-                  {task.priority}
-                </Badge>
-                <span>{formatDeadline(task.deadline)}</span>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={`text-xs font-medium border-none ${priorityStyles[task.priority].classes}`}
+                  >
+                    {task.priority}
+                  </Badge>
+                  <span>{formatDeadline(task.deadline)}</span>
+                </div>
+                <div>
+                  {task.status !== "completed" && task.status !== "missed" ? (
+                    <Select
+                      value={task.status}
+                      onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
+                    >
+                      <SelectTrigger className="h-7 w-auto min-w-[100px] gap-1 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="in-progress">
+                          <span className="flex items-center gap-1.5">
+                            <Clock className="size-3 text-blue-500" />
+                            In Progress
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="completed">
+                          <span className="flex items-center gap-1.5">
+                            <CheckCircle className="size-3 text-emerald-500" />
+                            Completed
+                          </span>
+                        </SelectItem>
+                        {task.status === "in-progress" && (
+                          <SelectItem value="pending">
+                            <span className="flex items-center gap-1.5">Back to Pending</span>
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {task.status === "completed" ? "Done ✓" : "Overdue"}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           ))}

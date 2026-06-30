@@ -228,7 +228,7 @@ export function AddInternSheet({ open, onOpenChange, onSave, editIntern }: AddIn
               <p className="text-xs text-muted-foreground">Comma-separated list</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                   <Calendar className="size-3.5 text-muted-foreground" />

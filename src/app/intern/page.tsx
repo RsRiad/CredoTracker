@@ -7,6 +7,8 @@ import type { Task } from "@/lib/tasks"
 import type { Intern } from "@/lib/interns"
 import { SkeletonDashboard } from "@/components/widgets/Skeletons"
 import { toast } from "sonner"
+import Link from "next/link"
+import { ChevronRight, ClipboardList } from "lucide-react"
 
 export default function InternDashboard() {
   const { profile, loading: authLoading } = useAuth()
@@ -106,6 +108,27 @@ export default function InternDashboard() {
             Here&apos;s your task progress and activity overview
           </p>
         </div>
+      </div>
+
+      {/* Daily Work Log CTA Section */}
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="size-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <ClipboardList className="size-6" />
+          </div>
+          <div>
+            <h3 className="font-semibold text-base">Daily Work Log / Activity Journal</h3>
+            <p className="text-sm text-muted-foreground">
+              Maintain transparency and record the work you completed today. Edit or update anytime before 11:59 PM.
+            </p>
+          </div>
+        </div>
+        <Link href="/intern/work-logs" className="w-full sm:w-auto shrink-0">
+          <button className="w-full sm:w-auto h-10 px-4 rounded-xl bg-primary hover:bg-primary/95 text-primary-foreground text-sm font-semibold tracking-tight transition-colors flex items-center justify-center gap-2 cursor-pointer">
+            Go to Work Log
+            <ChevronRight className="size-4" />
+          </button>
+        </Link>
       </div>
 
       {/* <InternStats tasks={tasks} internName={intern.name} /> */}

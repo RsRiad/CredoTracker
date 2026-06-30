@@ -1,8 +1,9 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import Image from "next/image"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/components/providers/auth-provider"
 import {
@@ -25,6 +26,7 @@ interface NavbarProps {
 export function Navbar({ role, onMenuClick }: NavbarProps) {
   const { profile, signOut, loading } = useAuth()
   const router = useRouter()
+  const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifications, setNotifications] = useState<AppNotification[]>([])
@@ -120,16 +122,43 @@ export function Navbar({ role, onMenuClick }: NavbarProps) {
           <Menu className="size-4" />
         </Button>
 
-        <div className="hidden md:flex items-center gap-2">
-          <Image
-            src="/CredoTrackerGreen.png"
-            alt="CredoTracker Logo"
-            width={30}
-            height={30}
-            className="rounded-full object-contain"
-            style={{ height: "auto" }}
-          />
-          {/* <span className="font-semibold text-sm text-foreground">CredoTracker</span> */}
+        <div className="hidden md:flex items-center gap-6">
+          <div className="flex items-center gap-2">
+            <Image
+              src="/CredoTrackerGreen.png"
+              alt="CredoTracker Logo"
+              width={30}
+              height={30}
+              className="rounded-full object-contain"
+              style={{ height: "auto" }}
+            />
+            <span className="font-semibold text-sm text-foreground">CredoTracker</span>
+          </div>
+
+          {(role === "employee" || role === "intern") && (
+            <div className="flex items-center gap-2">
+              <Link
+                href={role === "employee" ? "/employee" : "/intern"}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-tight transition-colors ${
+                  pathname === (role === "employee" ? "/employee" : "/intern")
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                Dashboard
+              </Link>
+              <Link
+                href={role === "employee" ? "/employee/work-logs" : "/intern/work-logs"}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tracking-tight transition-colors ${
+                  pathname?.includes("/work-logs")
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                Work Logs
+              </Link>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
