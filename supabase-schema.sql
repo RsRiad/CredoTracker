@@ -248,3 +248,27 @@ CREATE POLICY "Users insert own work logs"
 CREATE POLICY "Users update own work logs for today"
   ON public.work_logs FOR UPDATE
   USING (auth.uid() = user_id AND date = CURRENT_DATE);
+
+-- ── EMAIL LOGS ────────────────────────────────────────────────────────────
+CREATE TABLE public.email_logs (
+  id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  sent_by          UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  from_email       TEXT NOT NULL,
+  to_emails        TEXT[] NOT NULL,
+  subject          TEXT NOT NULL,
+  template_name    TEXT,
+  html_content     TEXT NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'sent',
+  resend_id        TEXT,
+  created_at       TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_email_logs_sent_by ON public.email_logs(sent_by);
+CREATE INDEX idx_email_logs_created ON public.email_logs(created_at DESC);
+
+ALTER TABLE public.email_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Admins manage all email logs"
+  ON public.email_logs FOR ALL
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
