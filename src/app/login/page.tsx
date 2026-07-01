@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { motion, AnimatePresence } from "framer-motion"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/browser"
 import Image from "next/image"
@@ -292,9 +293,20 @@ export default function LoginPage() {
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground flex items-center justify-center overflow-hidden"
                     >
-                      {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                          key={showPassword ? "eye-off" : "eye"}
+                          initial={{ opacity: 0, scale: 0.7, rotate: showPassword ? -15 : 15 }}
+                          animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                          exit={{ opacity: 0, scale: 0.7, rotate: showPassword ? 15 : -15 }}
+                          transition={{ duration: 0.15, ease: "easeOut" }}
+                          className="flex items-center justify-center"
+                        >
+                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </motion.div>
+                      </AnimatePresence>
                     </Button>
                   </div>
                 </div>

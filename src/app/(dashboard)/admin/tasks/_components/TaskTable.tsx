@@ -46,7 +46,7 @@ export function TaskTable({ tasks, currentPage, itemsPerPage, onEdit, onDelete }
               <TableCell className="py-4 text-muted-foreground">
                 {(currentPage - 1) * itemsPerPage + index + 1}
               </TableCell>
-              <TableCell className="py-4 font-medium">{task.title}</TableCell>
+              <TableCell className="py-4 font-medium max-w-[200px] truncate">{task.title}</TableCell>
               <TableCell className="py-4 max-w-[180px] text-sm text-muted-foreground truncate">
                 {task.description}
               </TableCell>

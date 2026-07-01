@@ -22,9 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useState } from "react"
 import { CheckCircle, Clock } from "lucide-react"
 import type { ApiTask } from "@/lib/types"
 import { statusStyles, priorityStyles, formatDeadline } from "@/lib/tasks"
+import { TaskDetailsPanel } from "@/components/widgets"
 
 interface EmployeeRecentTasksProps {
   tasks: ApiTask[]
@@ -32,6 +34,7 @@ interface EmployeeRecentTasksProps {
 }
 
 export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTasksProps) {
+  const [selectedTask, setSelectedTask] = useState<ApiTask | null>(null)
   const recent = tasks.slice(0, 8)
 
   const handleStatusChange = (taskId: string, value: string) => {
@@ -79,11 +82,15 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
             </TableHeader>
             <TableBody>
               {recent.map((task) => (
-                <TableRow key={task.id} className="border-b border-border hover:bg-muted/50 transition-colors">
-                  <TableCell className="pl-5 py-4">
-                    <p className="font-medium text-foreground">{task.title}</p>
+                <TableRow
+                  key={task.id}
+                  className="border-b border-border hover:bg-muted/50 transition-colors cursor-pointer"
+                  onClick={() => setSelectedTask(task)}
+                >
+                  <TableCell className="pl-5 py-4 max-w-[280px] lg:max-w-[420px] whitespace-normal">
+                    <p className="font-medium text-foreground truncate">{task.title}</p>
                     {task.description && (
-                      <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
+                      <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1 break-words">
                         {task.description}
                       </p>
                     )}
@@ -109,33 +116,35 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
                   </TableCell>
                   <TableCell className="pr-5 py-4 text-right">
                     {task.status !== "completed" && task.status !== "missed" ? (
-                      <Select
-                        value={task.status}
-                        onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
-                      >
-                        <SelectTrigger className="h-8 w-auto min-w-[110px] inline-flex">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="in-progress">
-                            <span className="flex items-center gap-1.5">
-                              <Clock className="size-3.5 text-blue-500" />
-                              In Progress
-                            </span>
-                          </SelectItem>
-                          <SelectItem value="completed">
-                            <span className="flex items-center gap-1.5">
-                              <CheckCircle className="size-3.5 text-emerald-500" />
-                              Completed
-                            </span>
-                          </SelectItem>
-                          {task.status === "in-progress" && (
-                            <SelectItem value="pending">
-                              <span className="flex items-center gap-1.5">Back to Pending</span>
+                      <div onClick={(e) => e.stopPropagation()} className="inline-block">
+                        <Select
+                          value={task.status}
+                          onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
+                        >
+                          <SelectTrigger className="h-8 w-auto min-w-[110px] inline-flex">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="in-progress">
+                              <span className="flex items-center gap-1.5">
+                                <Clock className="size-3.5 text-blue-500" />
+                                In Progress
+                              </span>
                             </SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
+                            <SelectItem value="completed">
+                              <span className="flex items-center gap-1.5">
+                                <CheckCircle className="size-3.5 text-emerald-500" />
+                                Completed
+                              </span>
+                            </SelectItem>
+                            {task.status === "in-progress" && (
+                              <SelectItem value="pending">
+                                <span className="flex items-center gap-1.5">Back to Pending</span>
+                              </SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      </div>
                     ) : (
                       <span className="text-sm text-muted-foreground">
                         {task.status === "completed" ? "Done" : "Overdue"}
@@ -151,7 +160,11 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
         {/* Mobile cards */}
         <div className="divide-y md:hidden">
           {recent.map((task) => (
-            <div key={task.id} className="px-4 py-3.5 space-y-2.5">
+            <div
+              key={task.id}
+              className="px-4 py-3.5 space-y-2.5 cursor-pointer hover:bg-muted/40 transition-colors"
+              onClick={() => setSelectedTask(task)}
+            >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium leading-tight">{task.title}</p>
                 <Badge
@@ -171,7 +184,7 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
                   </Badge>
                   <span>{formatDeadline(task.deadline)}</span>
                 </div>
-                <div>
+                <div onClick={(e) => e.stopPropagation()}>
                   {task.status !== "completed" && task.status !== "missed" ? (
                     <Select
                       value={task.status}
@@ -211,6 +224,11 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
           ))}
         </div>
       </CardContent>
+      <TaskDetailsPanel
+        task={selectedTask}
+        open={selectedTask !== null}
+        onClose={() => setSelectedTask(null)}
+      />
     </Card>
   )
 }

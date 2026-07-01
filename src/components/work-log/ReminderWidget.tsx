@@ -16,7 +16,7 @@ export function ReminderWidget({ hasSubmitted }: ReminderWidgetProps) {
         <div className="space-y-1">
           <h3 className="font-semibold text-sm text-emerald-800 dark:text-emerald-400">Great Job!</h3>
           <p className="text-xs text-emerald-700/80 dark:text-emerald-400/70 leading-relaxed font-medium">
-            You have successfully submitted today's work log. Keep up the high consistency!
+            You have successfully submitted today&apos;s work log. Keep up the high consistency!
           </p>
         </div>
       </div>
@@ -34,7 +34,7 @@ export function ReminderWidget({ hasSubmitted }: ReminderWidgetProps) {
           You have not submitted your log today.
         </p>
         <p className="text-[11px] text-muted-foreground font-medium">
-          Don't forget to submit before 11:59 PM!
+          Don&apos;t forget to submit before 11:59 PM!
         </p>
       </div>
     </div>

@@ -124,11 +124,27 @@ export async function PUT(
       .eq("id", user.id)
       .single()
 
-    if (userProfile?.role !== "admin") {
+    const isAdmin = userProfile?.role === "admin"
+    const isOwnProfile = user.id === id
+
+    if (!isAdmin && !isOwnProfile) {
       return NextResponse.json(
-        { error: "Only admins can update employees" },
+        { error: "Only admins can update other employees" },
         { status: 403 }
       )
+    }
+
+    if (!isAdmin) {
+      const allowedFields = ["name", "avatar", "phone", "technologies"]
+      const disallowed = Object.keys(body).filter(
+        (k) => k !== "name" && k !== "avatar" && k !== "phone" && k !== "technologies"
+      )
+      if (disallowed.length > 0 && !disallowed.every((k) => k === "id" || k === undefined)) {
+        return NextResponse.json(
+          { error: "You can only update your name, avatar, phone number, and technologies" },
+          { status: 403 }
+        )
+      }
     }
 
     const {

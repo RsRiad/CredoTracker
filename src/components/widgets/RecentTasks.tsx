@@ -112,7 +112,7 @@ export function RecentTasks() {
 
                 return (
                   <TableRow key={task.id}>
-                    <TableCell className="pl-5 font-medium">{task.title}</TableCell>
+                    <TableCell className="pl-5 font-medium max-w-[250px] truncate">{task.title}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3 py-1">
                         <Avatar className="size-8">

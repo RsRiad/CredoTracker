@@ -7,14 +7,38 @@ import { ClipboardList, CheckCircle, Clock, FolderOpen, ChevronRight } from "luc
 import type { ApiEmployee } from "@/lib/types"
 import type { ApiTask } from "@/lib/types"
 import { EmployeeRecentTasks } from "./_components/EmployeeRecentTasks"
+import { EmployeeProfile } from "./_components/EmployeeProfile"
 import { toast } from "sonner"
 import Link from "next/link"
+import { SkeletonEmployeeDashboard } from "@/components/widgets/Skeletons"
 
 export default function EmployeeDashboard() {
   const { profile, loading: authLoading } = useAuth()
-  const [employee, setEmployee] = useState<ApiEmployee | null>(null)
-  const [tasks, setTasks] = useState<ApiTask[]>([])
-  const [loadingData, setLoadingData] = useState(true)
+  const [employee, setEmployee] = useState<ApiEmployee | null>(() => {
+    if (typeof window !== "undefined") {
+      const cached = localStorage.getItem("cached_employee")
+      if (cached) {
+        try { return JSON.parse(cached) } catch {}
+      }
+    }
+    return null
+  })
+  const [tasks, setTasks] = useState<ApiTask[]>(() => {
+    if (typeof window !== "undefined") {
+      const cached = localStorage.getItem("cached_employee_tasks")
+      if (cached) {
+        try { return JSON.parse(cached) } catch {}
+      }
+    }
+    return []
+  })
+  const [loadingData, setLoadingData] = useState(() => {
+    if (typeof window !== "undefined") {
+      const cached = localStorage.getItem("cached_employee")
+      if (cached) return false
+    }
+    return true
+  })
   const [error, setError] = useState("")
 
   const isLoading = authLoading || (profile?.role === "employee" && loadingData)
@@ -27,9 +51,11 @@ export default function EmployeeDashboard() {
         body: JSON.stringify({ status }),
       })
       if (!res.ok) throw new Error("Failed to update task status")
-      setTasks((prev) =>
-        prev.map((t) => (t.id === taskId ? { ...t, status } : t))
-      )
+      setTasks((prev) => {
+        const updated = prev.map((t) => (t.id === taskId ? { ...t, status } : t))
+        localStorage.setItem("cached_employee_tasks", JSON.stringify(updated))
+        return updated
+      })
       toast.success("Task status updated")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update task status")
@@ -44,9 +70,9 @@ export default function EmployeeDashboard() {
 
     let cancelled = false
     const fetchData = async () => {
-      Promise.resolve().then(() => {
-        if (!cancelled) setLoadingData(true)
-      })
+      if (!employee || tasks.length === 0) {
+        setLoadingData(true)
+      }
 
       try {
         const [empRes, tasksRes] = await Promise.all([
@@ -59,12 +85,15 @@ export default function EmployeeDashboard() {
         if (!empRes.ok) throw new Error("Failed to fetch employee profile")
         const empData = await empRes.json()
         setEmployee(empData.employee)
+        localStorage.setItem("cached_employee", JSON.stringify(empData.employee))
 
         if (tasksRes.ok) {
           const tasksData = await tasksRes.json()
           const allTasks: ApiTask[] = tasksData.data || []
           // Only show tasks assigned to this employee
-          setTasks(allTasks.filter((t) => t.assignedToId === profile.id))
+          const filtered = allTasks.filter((t) => t.assignedToId === profile.id)
+          setTasks(filtered)
+          localStorage.setItem("cached_employee_tasks", JSON.stringify(filtered))
         }
       } catch (err) {
         if (!cancelled) {
@@ -81,14 +110,11 @@ export default function EmployeeDashboard() {
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, profile])
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <p className="text-muted-foreground">Loading your dashboard…</p>
-      </div>
-    )
+    return <SkeletonEmployeeDashboard />
   }
 
   if (error) {
@@ -173,7 +199,19 @@ export default function EmployeeDashboard() {
         </Link>
       </div>
 
-      <EmployeeRecentTasks tasks={tasks} onUpdateStatus={handleUpdateStatus} />
+      <div className="grid gap-6 lg:grid-cols-10 items-start">
+        <div className="lg:col-span-6">
+          <EmployeeRecentTasks tasks={tasks} onUpdateStatus={handleUpdateStatus} />
+        </div>
+        <div className="lg:col-span-4">
+          {employee && (
+            <EmployeeProfile
+              employee={employee}
+              onUpdate={(updated) => setEmployee(updated)}
+            />
+          )}
+        </div>
+      </div>
     </>
   )
 }

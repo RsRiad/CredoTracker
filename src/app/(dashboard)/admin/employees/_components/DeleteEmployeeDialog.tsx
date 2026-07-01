@@ -31,7 +31,7 @@ export function DeleteEmployeeDialog({ open, onOpenChange, employee, onConfirm }
           </div>
           <DialogTitle className="text-center text-lg">Delete Employee</DialogTitle>
           <DialogDescription className="text-center text-sm mt-2">
-            Are you sure you want to delete <span className="font-semibold text-foreground">"{employee.name}"</span>?
+            Are you sure you want to delete <span className="font-semibold text-foreground">&quot;{employee.name}&quot;</span>?
             This action cannot be undone.
           </DialogDescription>
         </DialogHeader>

@@ -12,9 +12,31 @@ import { ChevronRight, ClipboardList } from "lucide-react"
 
 export default function InternDashboard() {
   const { profile, loading: authLoading } = useAuth()
-  const [intern, setIntern] = useState<Intern | null>(null)
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [loadingData, setLoadingData] = useState(true)
+  const [intern, setIntern] = useState<Intern | null>(() => {
+    if (typeof window !== "undefined") {
+      const cached = localStorage.getItem("cached_intern")
+      if (cached) {
+        try { return JSON.parse(cached) } catch {}
+      }
+    }
+    return null
+  })
+  const [tasks, setTasks] = useState<Task[]>(() => {
+    if (typeof window !== "undefined") {
+      const cached = localStorage.getItem("cached_intern_tasks")
+      if (cached) {
+        try { return JSON.parse(cached) } catch {}
+      }
+    }
+    return []
+  })
+  const [loadingData, setLoadingData] = useState(() => {
+    if (typeof window !== "undefined") {
+      const cached = localStorage.getItem("cached_intern")
+      if (cached) return false
+    }
+    return true
+  })
   const [error, setError] = useState("")
 
   const isLoading = authLoading || (profile?.role === "intern" && loadingData)
@@ -27,9 +49,9 @@ export default function InternDashboard() {
 
     let cancelled = false
     const fetchData = async () => {
-      Promise.resolve().then(() => {
-        if (!cancelled) setLoadingData(true)
-      })
+      if (!intern || tasks.length === 0) {
+        setLoadingData(true)
+      }
 
       try {
         const internRes = await fetch(`/api/interns/${profile.id}`)
@@ -37,12 +59,15 @@ export default function InternDashboard() {
         if (!internRes.ok) throw new Error("Failed to fetch intern details")
         const internData = await internRes.json()
         setIntern(internData.intern)
+        localStorage.setItem("cached_intern", JSON.stringify(internData.intern))
 
         const tasksRes = await fetch("/api/tasks")
         if (cancelled) return
         if (!tasksRes.ok) throw new Error("Failed to fetch tasks")
         const tasksData = await tasksRes.json()
-        setTasks(tasksData.data || [])
+        const fetchedTasks = tasksData.data || []
+        setTasks(fetchedTasks)
+        localStorage.setItem("cached_intern_tasks", JSON.stringify(fetchedTasks))
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load dashboard data")
@@ -58,6 +83,7 @@ export default function InternDashboard() {
     return () => {
       cancelled = true
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, authLoading])
 
   const handleUpdateStatus = async (taskId: string, status: Task["status"]) => {
@@ -68,9 +94,11 @@ export default function InternDashboard() {
         body: JSON.stringify({ status }),
       })
       if (!res.ok) throw new Error("Failed to update task status")
-      setTasks((prev) =>
-        prev.map((t) => (t.id === taskId ? { ...t, status } : t))
-      )
+      setTasks((prev) => {
+        const updated = prev.map((t) => (t.id === taskId ? { ...t, status } : t))
+        localStorage.setItem("cached_intern_tasks", JSON.stringify(updated))
+        return updated
+      })
       toast.success("Task status updated")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update task status")
