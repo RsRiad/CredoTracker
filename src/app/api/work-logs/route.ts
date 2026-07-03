@@ -1,17 +1,6 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 
-// Type definition matching DB structure
-interface WorkLogInsert {
-  user_id: string
-  date: string
-  work_type: string
-  description: string
-  output: string
-  company_benefit: string
-  attachment_url?: string
-}
-
 interface DBProfile {
   name: string | null
   avatar: string | null
@@ -52,29 +41,46 @@ export async function GET(request: Request) {
     const endDate = searchParams.get("endDate")
     const search = searchParams.get("search")
 
-    // Retrieve profile details to check role and team
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single()
+    // Construct dynamic select query joining profiles and sub-tables
+    let selectClause = `
+      id,
+      user_id,
+      date,
+      work_type,
+      description,
+      output,
+      company_benefit,
+      attachment_url,
+      is_editable,
+      created_at,
+    `
 
-    const isAdmin = profile?.role === "admin"
-
-    // Construct select query joining user profiles
-    let query = supabase
-      .from("work_logs")
-      .select(`
-        id,
-        user_id,
-        date,
-        work_type,
-        description,
-        output,
-        company_benefit,
-        attachment_url,
-        is_editable,
-        created_at,
+    if (team && team !== "All") {
+      if (team === "Intern") {
+        selectClause += `
+          profiles!user_id!inner (
+            name,
+            avatar,
+            role,
+            interns!id!inner (
+              role_title
+            )
+          )
+        `
+      } else {
+        selectClause += `
+          profiles!user_id!inner (
+            name,
+            avatar,
+            role,
+            employees!id!inner (
+              team
+            )
+          )
+        `
+      }
+    } else {
+      selectClause += `
         profiles!user_id (
           name,
           avatar,
@@ -86,11 +92,16 @@ export async function GET(request: Request) {
             role_title
           )
         )
-      `)
+      `
+    }
+
+    let query = supabase
+      .from("work_logs")
+      .select(selectClause)
       .order("date", { ascending: false })
       .order("created_at", { ascending: false })
 
-    // Non-admin can see everything but filter logic
+    // Database-level filters
     if (userId) {
       query = query.eq("user_id", userId)
     }
@@ -107,15 +118,33 @@ export async function GET(request: Request) {
       query = query.lte("date", endDate)
     }
 
+    if (team && team !== "All" && team !== "Intern") {
+      query = query.eq("profiles.employees.team", team)
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim()
+      query = query.or(`description.ilike.%${q}%,output.ilike.%${q}%,company_benefit.ilike.%${q}%,profiles.name.ilike.%${q}%`)
+    }
+
+    // Pagination support
+    const limit = searchParams.get("limit")
+    const page = searchParams.get("page")
+    if (limit) {
+      const limitVal = parseInt(limit, 10)
+      const pageVal = page ? parseInt(page, 10) : 1
+      const from = (pageVal - 1) * limitVal
+      const to = from + limitVal - 1
+      query = query.range(from, to)
+    }
+
     const { data, error } = await query
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    // Filter by team department and keyword search in memory if requested
-    // (PostgREST joining filters can be complex, doing it in memory is extremely safe and fast for this scale)
-    let logs = (data || []).map((item: DBWorkLog) => {
+    const logs = (data as unknown as DBWorkLog[] || []).map((item: DBWorkLog) => {
       const p = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
       const emps = p?.employees
       const empInfo = Array.isArray(emps) ? emps[0] : emps
@@ -143,20 +172,6 @@ export async function GET(request: Request) {
         isEditable: item.is_editable,
       }
     })
-
-    if (team && team !== "All") {
-      logs = logs.filter(l => l.userTeam === team)
-    }
-
-    if (search && search.trim()) {
-      const q = search.toLowerCase()
-      logs = logs.filter(l => 
-        l.userName.toLowerCase().includes(q) ||
-        l.description.toLowerCase().includes(q) ||
-        l.output.toLowerCase().includes(q) ||
-        l.companyBenefit.toLowerCase().includes(q)
-      )
-    }
 
     return NextResponse.json({ data: logs })
   } catch (error) {

@@ -8,10 +8,16 @@ export async function GET() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
+    // Limit query to logs within the last 10 days
+    const boundaryDate = new Date()
+    boundaryDate.setDate(boundaryDate.getDate() - 10)
+    const boundaryDateStr = boundaryDate.toISOString()
+
     const { data, error } = await supabase
       .from("activity_logs")
       .select("action, created_at, ip_address")
       .eq("user_id", user.id)
+      .gte("created_at", boundaryDateStr)
       .order("created_at", { ascending: true })
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })

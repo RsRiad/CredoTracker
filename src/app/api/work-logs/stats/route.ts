@@ -32,12 +32,18 @@ export async function GET(request: Request) {
     const now = new Date()
     const currentYear = now.getFullYear()
     const currentMonthIndex = now.getMonth() // 0-indexed
+
+    // Calculate boundary (90 days ago) to limit the query size
+    const boundaryDate = new Date()
+    boundaryDate.setDate(boundaryDate.getDate() - 90)
+    const boundaryDateStr = boundaryDate.toISOString().split("T")[0]
     
-    // Fetch all logs of this user to compute streak and weekly status
+    // Fetch logs of this user within the last 90 days to compute streak and weekly status
     const { data: allLogs, error: logsError } = await supabase
       .from("work_logs")
       .select("date, work_type")
       .eq("user_id", targetUserId)
+      .gte("date", boundaryDateStr)
       .order("date", { ascending: false })
 
     if (logsError) {

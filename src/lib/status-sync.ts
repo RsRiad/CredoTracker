@@ -12,22 +12,23 @@ export async function syncInactiveStatuses(supabase: SupabaseClient, role: 'inte
 
   if (!users || users.length === 0) return
 
-  for (const user of users) {
-    // Fetch the most recent activity log
-    const { data: lastLog } = await supabase
-      .from('activity_logs')
-      .select('created_at')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
+  // Fetch all user IDs who had activity since the cutoff
+  const userIds = users.map(u => u.id)
+  const { data: recentLogs } = await supabase
+    .from('activity_logs')
+    .select('user_id')
+    .in('user_id', userIds)
+    .gte('created_at', cutoff)
 
-    // If there is no activity log or the last action was more than 24 hours ago, set to inactive
-    if (!lastLog || new Date(lastLog.created_at) < new Date(cutoff)) {
-      await supabase
-        .from(table)
-        .update({ status: 'inactive' })
-        .eq('id', user.id)
-    }
+  const activeUserIds = new Set(recentLogs?.map(log => log.user_id) || [])
+
+  // Identify users with no activity since the cutoff and batch update them to inactive
+  const inactiveUserIds = userIds.filter(id => !activeUserIds.has(id))
+
+  if (inactiveUserIds.length > 0) {
+    await supabase
+      .from(table)
+      .update({ status: 'inactive' })
+      .in('id', inactiveUserIds)
   }
 }

@@ -29,14 +29,63 @@ const MONTH_NAMES = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ]
 
+interface StatItem {
+  value: number
+  change: string
+}
+
+interface DashboardStats {
+  stats: {
+    totalEmployees: StatItem
+    totalInterns: StatItem
+    activeTasks: StatItem
+    missedTasks: StatItem
+  }
+  monthlyData: MonthlyData[]
+  statusData: StatusData[]
+  totalTasks: number
+  performance: PerformancePerson[]
+}
+
+// In-memory cache for stats
+interface CacheEntry {
+  timestamp: number
+  data: DashboardStats
+}
+const statsCache = new Map<string, CacheEntry>()
+const CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+
 export async function GET(request: Request) {
   try {
     const supabase = await createClient()
+
+    // 1. Verify user is authenticated and has admin privileges
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { data: userProfile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single()
+
+    if (userProfile?.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Admins only" }, { status: 403 })
+    }
+
     const url = new URL(request.url)
-    
     const year = parseInt(url.searchParams.get("year") || String(new Date().getFullYear()), 10)
     const monthParam = url.searchParams.get("month")
     const month = monthParam !== null ? parseInt(monthParam, 10) : new Date().getMonth()
+
+    // 2. Check in-memory cache
+    const cacheKey = `${year}-${month}`
+    const cachedEntry = statsCache.get(cacheKey)
+    if (cachedEntry && (Date.now() - cachedEntry.timestamp < CACHE_TTL_MS)) {
+      return NextResponse.json(cachedEntry.data)
+    }
 
     // ── Stat Cards ─────────────────────────────────────────────
 
@@ -45,87 +94,49 @@ export async function GET(request: Request) {
     const nextMonthStart = new Date(year, month + 1, 1).toISOString()
     const lastMonthStart = new Date(year, month - 1, 1).toISOString()
 
-    // Total employees count up to the end of the selected month
-    const { count: empCount } = await supabase
-      .from("employees")
-      .select("id", { count: "exact", head: true })
-      .lt("created_at", nextMonthStart)
+    const yearStart = new Date(year, 0, 1).toISOString()
+    const yearEnd = new Date(year + 1, 0, 1).toISOString()
 
-    // Total interns count up to the end of the selected month
-    const { count: internCount } = await supabase
-      .from("interns")
-      .select("id", { count: "exact", head: true })
-      .lt("created_at", nextMonthStart)
-
-    // Active tasks (pending + in-progress) up to the end of the selected month
-    const { count: activeTaskCount } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["pending", "in-progress"])
-      .lt("created_at", nextMonthStart)
-
-    // Missed tasks count up to the end of the selected month
-    const { count: missedTaskCount } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "missed")
-      .lt("created_at", nextMonthStart)
-
-    // Employees created this month vs last month
-    const { count: empsThisMonth } = await supabase
-      .from("employees")
-      .select("id", { count: "exact", head: true })
-      .gte("created_at", thisMonthStart)
-      .lt("created_at", nextMonthStart)
-
-    const { count: empsLastMonth } = await supabase
-      .from("employees")
-      .select("id", { count: "exact", head: true })
-      .gte("created_at", lastMonthStart)
-      .lt("created_at", thisMonthStart)
-
-    // Interns created this month vs last month
-    const { count: internsThisMonth } = await supabase
-      .from("interns")
-      .select("id", { count: "exact", head: true })
-      .gte("created_at", thisMonthStart)
-      .lt("created_at", nextMonthStart)
-
-    const { count: internsLastMonth } = await supabase
-      .from("interns")
-      .select("id", { count: "exact", head: true })
-      .gte("created_at", lastMonthStart)
-      .lt("created_at", thisMonthStart)
-
-    // Active tasks this month vs last month
-    const { count: activeThisMonth } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["pending", "in-progress"])
-      .gte("created_at", thisMonthStart)
-      .lt("created_at", nextMonthStart)
-
-    const { count: activeLastMonth } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["pending", "in-progress"])
-      .gte("created_at", lastMonthStart)
-      .lt("created_at", thisMonthStart)
-
-    // Missed tasks this month vs last month
-    const { count: missedThisMonth } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "missed")
-      .gte("created_at", thisMonthStart)
-      .lt("created_at", nextMonthStart)
-
-    const { count: missedLastMonth } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "missed")
-      .gte("created_at", lastMonthStart)
-      .lt("created_at", thisMonthStart)
+    // Execute 18 independent queries concurrently
+    const [
+      { count: empCount },
+      { count: internCount },
+      { count: activeTaskCount },
+      { count: missedTaskCount },
+      { count: empsThisMonth },
+      { count: empsLastMonth },
+      { count: internsThisMonth },
+      { count: internsLastMonth },
+      { count: activeThisMonth },
+      { count: activeLastMonth },
+      { count: missedThisMonth },
+      { count: missedLastMonth },
+      { data: yearTasks },
+      { count: completedCount },
+      { count: inProgressCount },
+      { count: pendingCount },
+      { count: monthMissedCount },
+      { data: allTasks },
+    ] = await Promise.all([
+      supabase.from("employees").select("id", { count: "exact", head: true }).lt("created_at", nextMonthStart),
+      supabase.from("interns").select("id", { count: "exact", head: true }).lt("created_at", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).in("status", ["pending", "in-progress"]).lt("created_at", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").lt("created_at", nextMonthStart),
+      supabase.from("employees").select("id", { count: "exact", head: true }).gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
+      supabase.from("employees").select("id", { count: "exact", head: true }).gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
+      supabase.from("interns").select("id", { count: "exact", head: true }).gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
+      supabase.from("interns").select("id", { count: "exact", head: true }).gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).in("status", ["pending", "in-progress"]).gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).in("status", ["pending", "in-progress"]).gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
+      supabase.from("tasks").select("status, deadline").gte("deadline", yearStart).lt("deadline", yearEnd),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "completed").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "in-progress").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "pending").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+      supabase.from("tasks").select("assigned_to, status").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+    ])
 
     function calcChange(current: number, previous: number): string {
       if (previous === 0) return current > 0 ? `↑ 100% from last month` : "No change"
@@ -144,15 +155,6 @@ export async function GET(request: Request) {
 
     // ── Monthly Task Completion Chart ──────────────────────────
 
-    const yearStart = new Date(year, 0, 1).toISOString()
-    const yearEnd = new Date(year + 1, 0, 1).toISOString()
-
-    const { data: yearTasks } = await supabase
-      .from("tasks")
-      .select("status, deadline")
-      .gte("deadline", yearStart)
-      .lt("deadline", yearEnd)
-
     const monthlyData: MonthlyData[] = MONTH_NAMES.map((name, idx) => {
       const monthTasks = (yearTasks || []).filter((t) => {
         const d = new Date(t.deadline)
@@ -165,34 +167,6 @@ export async function GET(request: Request) {
     })
 
     // ── Task Status Donut (filtered for selected month/year) ──
-
-    const { count: completedCount } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "completed")
-      .gte("deadline", thisMonthStart)
-      .lt("deadline", nextMonthStart)
-
-    const { count: inProgressCount } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "in-progress")
-      .gte("deadline", thisMonthStart)
-      .lt("deadline", nextMonthStart)
-
-    const { count: pendingCount } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending")
-      .gte("deadline", thisMonthStart)
-      .lt("deadline", nextMonthStart)
-
-    const { count: monthMissedCount } = await supabase
-      .from("tasks")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "missed")
-      .gte("deadline", thisMonthStart)
-      .lt("deadline", nextMonthStart)
 
     const totalTasks = (completedCount ?? 0) + (inProgressCount ?? 0) + (monthMissedCount ?? 0) + (pendingCount ?? 0)
 
@@ -209,12 +183,6 @@ export async function GET(request: Request) {
     ]
 
     // ── Performance Table (filtered for selected month/year) ──
-
-    const { data: allTasks } = await supabase
-      .from("tasks")
-      .select("assigned_to, status")
-      .gte("deadline", thisMonthStart)
-      .lt("deadline", nextMonthStart)
 
     // Aggregate per user
     const userTaskMap = new Map<string, { given: number; completed: number; missed: number }>()
@@ -264,13 +232,20 @@ export async function GET(request: Request) {
     performanceList.forEach((p, i) => (p.rank = i + 1))
     const topPerformers = performanceList.slice(0, 5)
 
-    return NextResponse.json({
+    const resultData = {
       stats,
       monthlyData,
       statusData,
       totalTasks,
       performance: topPerformers,
+    }
+
+    statsCache.set(cacheKey, {
+      timestamp: Date.now(),
+      data: resultData
     })
+
+    return NextResponse.json(resultData)
   } catch (error) {
     console.error("GET /api/dashboard/stats error:", error)
     return NextResponse.json(
