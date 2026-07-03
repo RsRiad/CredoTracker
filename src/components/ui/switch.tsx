@@ -13,6 +13,7 @@ interface SwitchProps {
 function Switch({ checked, onCheckedChange, disabled, id }: SwitchProps) {
   return (
     <button
+      type="button"
       role="switch"
       id={id}
       aria-checked={checked}

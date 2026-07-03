@@ -107,18 +107,22 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
           </div>
         </div>
 
-        {/* Extra Notes if present */}
-        {notes && (
-          <div className="flex flex-col gap-2">
-            <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
-              Task Notes
-            </span>
+        {/* Task Notes */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
+            Task Notes
+          </span>
+          {notes ? (
             <div className="flex gap-2 rounded-xl border border-border bg-amber-500/5 dark:bg-amber-500/10 p-4 border-amber-500/20 text-sm text-foreground">
               <FileText className="size-5 text-amber-500 shrink-0 mt-0.5" />
               <p className="leading-relaxed whitespace-pre-wrap break-words">{notes}</p>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="rounded-xl border border-dashed border-border bg-muted/5 p-4 text-xs text-muted-foreground italic">
+              No additional notes provided for this task.
+            </div>
+          )}
+        </div>
       </div>
     </SlidePanel>
   )

@@ -68,7 +68,7 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
       assignedToId: selectedMember?.id ?? "",
       role: selectedMember?.role === "Intern" ? "Intern" : "Employee",
       avatar: selectedMember?.avatar ?? "https://i.pravatar.cc/150?img=1",
-      deadline,
+      deadline: deadline ? new Date(deadline).toISOString() : "",
       status: "pending",
       priority: priority as "High" | "Medium" | "Low",
       notes,

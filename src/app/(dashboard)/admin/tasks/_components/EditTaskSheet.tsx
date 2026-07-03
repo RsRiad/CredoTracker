@@ -94,7 +94,7 @@ export function EditTaskSheet({ open, onOpenChange, task, onSave }: Props) {
       avatar: selectedMember?.avatar ?? task.avatar,
       priority,
       status,
-      deadline,
+      deadline: deadline ? new Date(deadline).toISOString() : "",
       notes,
     })
     onOpenChange(false)
