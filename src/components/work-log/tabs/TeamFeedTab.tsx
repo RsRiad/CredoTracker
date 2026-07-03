@@ -89,11 +89,11 @@ export function TeamFeedTab({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                   <div className="bg-muted/30 border border-border/40 rounded-xl p-3">
                     <strong className="text-[10px] text-foreground font-bold uppercase tracking-wider block mb-0.5">Deliverable</strong>
-                    <span className="text-muted-foreground font-medium">{entry.output}</span>
+                    <span className="text-muted-foreground font-medium break-all">{entry.output}</span>
                   </div>
                   <div className="bg-muted/30 border border-border/40 rounded-xl p-3">
                     <strong className="text-[10px] text-foreground font-bold uppercase tracking-wider block mb-0.5">Impact</strong>
-                    <span className="text-muted-foreground font-medium">{entry.companyBenefit}</span>
+                    <span className="text-muted-foreground font-medium break-all">{entry.companyBenefit}</span>
                   </div>
                 </div>
               </div>

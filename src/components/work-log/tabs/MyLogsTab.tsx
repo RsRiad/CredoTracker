@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Download, Edit, Trash, Link as LinkIcon, X, Save, Check, Loader2 } from "lucide-react"
 import { FeedEntry } from "../TeamFeedList"
 import { WorkLogSubmitData, WORK_TYPES } from "../TodayLogForm"
+import { WorkLogEditFields } from "../WorkLogEditFields"
 
 interface MyLogsTabProps {
   filteredMyLogs: FeedEntry[]
@@ -224,51 +225,16 @@ export function MyLogsTab({
 
                 {/* Log Body */}
                 {isEditing ? (
-                  <div className="space-y-3">
-                    <div>
-                      <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-1">What I Did</h4>
-                      <textarea
-                        value={editDescription}
-                        onChange={(e) => setEditDescription(e.target.value)}
-                        rows={3}
-                        className="w-full px-3 py-2 bg-background border border-input rounded-xl text-xs outline-none focus-visible:border-primary placeholder:text-muted-foreground resize-y"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1.5">
-                      <div>
-                        <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-1">Deliverable / Output</h4>
-                        <input
-                          type="text"
-                          value={editOutput}
-                          onChange={(e) => setEditOutput(e.target.value)}
-                          className="w-full h-9 px-3 bg-background border border-input rounded-xl text-xs outline-none focus-visible:border-primary"
-                        />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-1">Benefit to Company</h4>
-                        <input
-                          type="text"
-                          value={editCompanyBenefit}
-                          onChange={(e) => setEditCompanyBenefit(e.target.value)}
-                          className="w-full h-9 px-3 bg-background border border-input rounded-xl text-xs outline-none focus-visible:border-primary"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
-                        Attachment Link <span className="text-muted-foreground font-normal normal-case">(Optional)</span>
-                      </h4>
-                      <input
-                        type="url"
-                        value={editAttachmentUrl}
-                        onChange={(e) => setEditAttachmentUrl(e.target.value)}
-                        placeholder="Paste a link..."
-                        className="w-full h-9 px-3 bg-background border border-input rounded-xl text-xs outline-none focus-visible:border-primary placeholder:text-muted-foreground"
-                      />
-                    </div>
-                  </div>
+                  <WorkLogEditFields
+                    description={editDescription}
+                    onChangeDescription={setEditDescription}
+                    output={editOutput}
+                    onChangeOutput={setEditOutput}
+                    companyBenefit={editCompanyBenefit}
+                    onChangeCompanyBenefit={setEditCompanyBenefit}
+                    attachmentUrl={editAttachmentUrl}
+                    onChangeAttachmentUrl={setEditAttachmentUrl}
+                  />
                 ) : (
                   <div className="space-y-3">
                     <div>

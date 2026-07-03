@@ -73,7 +73,6 @@ export function useWorkLogDashboard(userId: string, userName: string) {
     let active = true
     const loadDashboardData = async () => {
       try {
-        setLoadingData(true)
         await reloadData()
       } catch (err) {
         console.error("Failed to load dashboard logs or stats:", err)

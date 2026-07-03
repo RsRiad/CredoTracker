@@ -142,14 +142,14 @@ export function TeamFeedList({
             const TagIcon = tagInfo.icon
             
             return (
-              <div key={entry.id} className="py-4 first:pt-0 last:pb-0 flex items-start gap-4 transition-colors hover:bg-muted/10 px-1 rounded-xl">
+              <div key={entry.id} className="py-4 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-start gap-4 transition-colors hover:bg-muted/10 px-1 rounded-xl">
                 {/* Left Side: Avatar, Name, Role, Timestamp */}
-                <div className="flex gap-3 min-w-[180px] shrink-0">
+                <div className="flex gap-3 md:min-w-[180px] md:max-w-[200px] shrink-0 w-full md:w-auto items-center md:items-start">
                   <Avatar className="size-10 border border-border">
                     <AvatarImage src={entry.userAvatar || `https://i.pravatar.cc/150?u=${entry.id}`} alt={entry.userName} />
                     <AvatarFallback className="text-xs font-semibold">{entry.userName.substring(0, 2).toUpperCase()}</AvatarFallback>
                   </Avatar>
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-0.5 min-w-0 flex-1 md:flex-none">
                     <h4 className="text-sm font-semibold text-foreground truncate">{entry.userName}</h4>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className={`inline-flex px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${getRoleBadge(entry.userRole)}`}>
@@ -161,8 +161,10 @@ export function TeamFeedList({
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground font-semibold">{entry.timestamp}</p>
+                    <p className="text-[10px] text-muted-foreground font-semibold hidden md:block">{entry.timestamp}</p>
                   </div>
+                  {/* Mobile only timestamp aligned to right */}
+                  <p className="text-[10px] text-muted-foreground font-semibold md:hidden block ml-auto shrink-0 self-start pt-1">{entry.timestamp}</p>
                 </div>
 
                 {/* Middle: Work Type Badge, Description */}
@@ -179,14 +181,34 @@ export function TeamFeedList({
                   
                   {/* Detailed summary for hover or sub-lines */}
                   <div className="text-[10px] text-muted-foreground/80 flex flex-wrap gap-x-4 gap-y-1">
-                    <span><strong className="font-semibold text-foreground/80">Output:</strong> {entry.output}</span>
-                    <span><strong className="font-semibold text-foreground/80">Benefit:</strong> {entry.companyBenefit}</span>
+                    <span className="break-all"><strong className="font-semibold text-foreground/80">Output:</strong> {entry.output}</span>
+                    <span className="break-all"><strong className="font-semibold text-foreground/80">Benefit:</strong> {entry.companyBenefit}</span>
                   </div>
+
+                  {/* Mobile only Link Attachment */}
+                  {entry.attachmentUrl && (
+                    <div className="md:hidden pt-1.5 flex">
+                      {(() => {
+                        const LkIcon = getLinkIcon(entry.attachmentUrl)
+                        return (
+                          <a
+                            href={entry.attachmentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 bg-muted/40 border border-border hover:border-primary/30 rounded-xl px-2.5 py-1 text-[10px] text-muted-foreground hover:text-primary transition-colors font-medium shadow-sm"
+                          >
+                            <LkIcon className="size-3 text-primary" />
+                            <span>{getLinkName(entry.attachmentUrl)}</span>
+                          </a>
+                        )
+                      })()}
+                    </div>
+                  )}
                 </div>
 
-                {/* Right: Link Attachment if present */}
+                {/* Right: Link Attachment if present (Desktop only) */}
                 {entry.attachmentUrl && (
-                  <div className="shrink-0 self-start pt-0.5">
+                  <div className="hidden md:block shrink-0 self-start pt-0.5">
                     {(() => {
                       const LkIcon = getLinkIcon(entry.attachmentUrl)
                       return (

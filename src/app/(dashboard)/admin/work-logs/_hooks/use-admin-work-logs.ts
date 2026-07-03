@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { WorkLogSubmitData } from "@/components/work-log/TodayLogForm";
 import {
   AdminWorkLog,
   MissingMember,
@@ -84,6 +85,10 @@ export interface UseAdminWorkLogsReturn {
   // Analytics
   teamParticipationData: ParticipationPoint[];
   categoryBreakdownData: CategoryPoint[];
+
+  // Edit & Delete
+  handleEditLog: (logId: string, data: WorkLogSubmitData) => Promise<void>;
+  handleDeleteLog: (logId: string) => Promise<void>;
 }
 
 // ─── Hook Implementation ─────────────────────────────────────────────
@@ -116,7 +121,6 @@ export function useAdminWorkLogs(): UseAdminWorkLogsReturn {
     let active = true;
     const fetchAdminData = async () => {
       try {
-        setLoadingData(true);
         const [logsRes, missingRes] = await Promise.all([
           fetch("/api/work-logs"),
           fetch("/api/work-logs/missing"),
@@ -144,6 +148,68 @@ export function useAdminWorkLogs(): UseAdminWorkLogsReturn {
       active = false;
     };
   }, []);
+
+  const refreshAdminData = useCallback(async () => {
+    try {
+      const [logsRes, missingRes] = await Promise.all([
+        fetch("/api/work-logs"),
+        fetch("/api/work-logs/missing"),
+      ]);
+
+      if (logsRes.ok) {
+        const logsData = await logsRes.json();
+        setLogsList(logsData.data || []);
+      }
+      if (missingRes.ok) {
+        const missingData = await missingRes.json();
+        setMissingList(missingData.data || []);
+      }
+    } catch (err) {
+      console.error("Admin data loading failed:", err);
+    }
+  }, []);
+
+  const handleEditLog = useCallback(async (logId: string, data: WorkLogSubmitData) => {
+    try {
+      const res = await fetch(`/api/work-logs/${logId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || "Failed to update work log");
+      }
+
+      toast.success("Work log updated successfully!");
+      await refreshAdminData();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update log. Please try again.";
+      toast.error(message);
+      throw err;
+    }
+  }, [refreshAdminData]);
+
+  const handleDeleteLog = useCallback(async (logId: string) => {
+    try {
+      const res = await fetch(`/api/work-logs/${logId}`, {
+        method: "DELETE",
+      });
+
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || "Failed to delete work log");
+      }
+
+      toast.success("Work log deleted successfully!");
+      await refreshAdminData();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to delete log. Please try again.";
+      toast.error(message);
+      throw err;
+    }
+  }, [refreshAdminData]);
 
   // ── Derived: Overview stats ────────────────────────────────────────
 
@@ -410,5 +476,7 @@ export function useAdminWorkLogs(): UseAdminWorkLogsReturn {
     handleExportSubmit,
     teamParticipationData,
     categoryBreakdownData,
+    handleEditLog,
+    handleDeleteLog,
   };
 }

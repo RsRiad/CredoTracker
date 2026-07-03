@@ -27,7 +27,7 @@ export function DashboardHeader({ activeTab, onTabChange }: DashboardHeaderProps
       </div>
 
       {/* Tab Buttons */}
-      <div className="flex items-center gap-1.5 bg-card border border-border p-1 rounded-2xl self-start sm:self-auto overflow-x-auto max-w-full">
+      <div className="flex items-center gap-1.5 bg-card border border-border p-1 rounded-2xl self-start sm:self-auto overflow-x-auto max-w-full scrollbar-hide">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}

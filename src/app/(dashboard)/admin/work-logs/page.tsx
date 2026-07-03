@@ -61,7 +61,7 @@ export default function AdminWorkLogsPage() {
         </div>
 
         {/* Tab switcher */}
-        <div className="flex items-center gap-1.5 bg-card border border-border p-1 rounded-xl overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1.5 bg-card border border-border p-1 rounded-xl overflow-x-auto max-w-full scrollbar-hide">
           {TABS.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
@@ -93,6 +93,8 @@ export default function AdminWorkLogsPage() {
           onTeamChange={data.setSelectedTeam}
           selectedType={data.selectedType}
           onTypeChange={data.setSelectedType}
+          onEditLog={data.handleEditLog}
+          onDeleteLog={data.handleDeleteLog}
         />
       )}
 
