@@ -174,7 +174,7 @@ export default function LoginPage() {
 
         <div className="relative z-10">
           <p className="text-sm text-muted-foreground/90">
-            © 2026 CredoTracker | Powered by Credosis. 
+            © 2026 CredoTracker | Powered by Credosis.
           </p>
         </div>
       </div>
@@ -334,7 +334,7 @@ export default function LoginPage() {
                 disabled={submitted}
               >
                 {submitted ? (
-                  <span className="flex items-center gap-2">Signing in...</span>
+                  <span className="flex items-center gap-2">Verifying...</span>
                 ) : (
                   <span className="flex items-center gap-2">
                     Sign in
@@ -381,7 +381,6 @@ export default function LoginPage() {
               </p>
             </form>
           )}
-
         </div>
       </div>
     </div>
