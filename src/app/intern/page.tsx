@@ -1,8 +1,9 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import useSWR from "swr"
 import { useAuth } from "@/components/providers/auth-provider"
-import { InternStats, InternTasks, InternProfile } from "./_components"
+import { InternTasks, InternProfile } from "./_components"
 import type { Task } from "@/lib/tasks"
 import type { Intern } from "@/lib/interns"
 import { SkeletonDashboard } from "@/components/widgets/Skeletons"
@@ -12,79 +13,24 @@ import { ChevronRight, ClipboardList } from "lucide-react"
 
 export default function InternDashboard() {
   const { profile, loading: authLoading } = useAuth()
-  const [intern, setIntern] = useState<Intern | null>(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("cached_intern")
-      if (cached) {
-        try { return JSON.parse(cached) } catch {}
-      }
-    }
-    return null
-  })
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("cached_intern_tasks")
-      if (cached) {
-        try { return JSON.parse(cached) } catch {}
-      }
-    }
-    return []
-  })
-  const [loadingData, setLoadingData] = useState(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("cached_intern")
-      if (cached) return false
-    }
-    return true
-  })
-  const [error, setError] = useState("")
 
-  const isLoading = authLoading || (profile?.role === "intern" && loadingData)
+  // Fetch intern profile via SWR (conditional on auth)
+  const { data: internData } = useSWR<{ intern: Intern }>(
+    profile?.role === "intern" ? `/api/interns/${profile.id}` : null,
+    { revalidateOnFocus: false }
+  )
 
-  useEffect(() => {
-    if (authLoading) return
-    if (!profile || profile.role !== "intern") {
-      return
-    }
+  // Fetch tasks via SWR (conditional on auth)
+  const { data: tasksData, isLoading: tasksLoading, mutate: mutateTasks } = useSWR<{ data: Task[] }>(
+    profile?.role === "intern" ? "/api/tasks" : null,
+    { revalidateOnFocus: false }
+  )
 
-    let cancelled = false
-    const fetchData = async () => {
-      if (!intern || tasks.length === 0) {
-        setLoadingData(true)
-      }
+  const intern = internData?.intern ?? null
+  const tasks = tasksData?.data || []
+  const [error] = useState("")
 
-      try {
-        const internRes = await fetch(`/api/interns/${profile.id}`)
-        if (cancelled) return
-        if (!internRes.ok) throw new Error("Failed to fetch intern details")
-        const internData = await internRes.json()
-        setIntern(internData.intern)
-        localStorage.setItem("cached_intern", JSON.stringify(internData.intern))
-
-        const tasksRes = await fetch("/api/tasks")
-        if (cancelled) return
-        if (!tasksRes.ok) throw new Error("Failed to fetch tasks")
-        const tasksData = await tasksRes.json()
-        const fetchedTasks = tasksData.data || []
-        setTasks(fetchedTasks)
-        localStorage.setItem("cached_intern_tasks", JSON.stringify(fetchedTasks))
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load dashboard data")
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingData(false)
-        }
-      }
-    }
-
-    fetchData()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, authLoading])
+  const isLoading = authLoading || (profile?.role === "intern" && tasksLoading && !tasksData)
 
   const handleUpdateStatus = async (taskId: string, status: Task["status"]) => {
     try {
@@ -94,11 +40,14 @@ export default function InternDashboard() {
         body: JSON.stringify({ status }),
       })
       if (!res.ok) throw new Error("Failed to update task status")
-      setTasks((prev) => {
-        const updated = prev.map((t) => (t.id === taskId ? { ...t, status } : t))
-        localStorage.setItem("cached_intern_tasks", JSON.stringify(updated))
-        return updated
-      })
+      // Optimistically update SWR cache
+      mutateTasks(
+        (current) =>
+          current
+            ? { data: current.data.map((t) => (t.id === taskId ? { ...t, status } : t)) }
+            : current,
+        { revalidate: false }
+      )
       toast.success("Task status updated")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update task status")

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createNotification } from "@/lib/notifications"
-import type { ApiTask } from "@/lib/types"
+import type { ApiTask, TaskFeedback } from "@/lib/types"
 
 interface TaskQueryRow {
   id: string
@@ -12,7 +12,8 @@ interface TaskQueryRow {
   priority: "High" | "Medium" | "Low"
   notes: string | null
   assigned_to: string
-  profiles: {
+  report_to: string | null
+  assignee: {
     name: string
     avatar: string | null
     role: string
@@ -20,6 +21,27 @@ interface TaskQueryRow {
     name: string
     avatar: string | null
     role: string
+  }[] | null
+  reporter: {
+    name: string
+  } | {
+    name: string
+  }[] | null
+}
+
+interface FeedbackQueryRow {
+  id: string
+  task_id: string
+  content: string
+  created_at: string
+  author: {
+    id: string
+    name: string
+    avatar: string | null
+  } | {
+    id: string
+    name: string
+    avatar: string | null
   }[] | null
 }
 
@@ -31,49 +53,87 @@ export async function GET(
     const supabase = await createClient()
     const { id } = await params
 
-    const { data: task, error } = await supabase
-      .from("tasks")
-      .select(`
-        id,
-        title,
-        description,
-        deadline,
-        status,
-        priority,
-        notes,
-        assigned_to,
-        profiles!assigned_to (
-          name,
-          avatar,
-          role
-        )
-      `)
-      .eq("id", id)
-      .single()
+    const [taskRes, feedbackRes] = await Promise.all([
+      supabase
+        .from("tasks")
+        .select(`
+          id,
+          title,
+          description,
+          deadline,
+          status,
+          priority,
+          notes,
+          assigned_to,
+          report_to,
+          assignee:profiles!assigned_to (
+            name,
+            avatar,
+            role
+          ),
+          reporter:profiles!report_to (
+            name
+          )
+        `)
+        .eq("id", id)
+        .single(),
+      supabase
+        .from("task_feedback")
+        .select(`
+          id,
+          task_id,
+          content,
+          created_at,
+          author:profiles!author_id (
+            id,
+            name,
+            avatar
+          )
+        `)
+        .eq("task_id", id)
+        .order("created_at", { ascending: true })
+    ])
 
-    if (error || !task) {
+    if (taskRes.error || !taskRes.data) {
       return NextResponse.json(
         { error: "Task not found" },
         { status: 404 }
       )
     }
 
+    const taskRow = taskRes.data as unknown as TaskQueryRow
+    const assigneeProfile = Array.isArray(taskRow.assignee) ? taskRow.assignee[0] : taskRow.assignee
+    const reporterProfile = Array.isArray(taskRow.reporter) ? taskRow.reporter[0] : taskRow.reporter
 
+    const feedbackRows = (feedbackRes.data || []) as unknown as FeedbackQueryRow[]
+    const feedback: TaskFeedback[] = feedbackRows.map((f) => {
+      const authorProfile = Array.isArray(f.author) ? f.author[0] : f.author
+      return {
+        id: f.id,
+        taskId: f.task_id,
+        authorId: authorProfile?.id || "",
+        authorName: authorProfile?.name || "Unknown Author",
+        authorAvatar: authorProfile?.avatar || "",
+        content: f.content,
+        createdAt: f.created_at,
+      }
+    })
 
-    const taskRow = task as unknown as TaskQueryRow
-    const profile = Array.isArray(taskRow.profiles) ? taskRow.profiles[0] : taskRow.profiles
     const result: ApiTask = {
       id: taskRow.id,
       title: taskRow.title,
       description: taskRow.description || "",
-      assignedTo: profile?.name || "",
+      assignedTo: assigneeProfile?.name || "",
       assignedToId: taskRow.assigned_to,
-      role: profile?.role === "intern" ? "Intern" : "Employee",
-      avatar: profile?.avatar || "",
+      role: assigneeProfile?.role === "intern" ? "Intern" : "Employee",
+      avatar: assigneeProfile?.avatar || "",
       deadline: taskRow.deadline,
       status: taskRow.status,
       priority: taskRow.priority,
       notes: taskRow.notes || "",
+      reportTo: reporterProfile?.name || "",
+      reportToId: taskRow.report_to || "",
+      feedback,
     }
 
     return NextResponse.json({ task: result })
@@ -114,7 +174,7 @@ export async function PUT(
     // Fetch the task first to check assignment
     const { data: taskToUpdate } = await supabase
       .from("tasks")
-      .select("assigned_to")
+      .select("assigned_to, report_to")
       .eq("id", id)
       .single()
 
@@ -133,28 +193,50 @@ export async function PUT(
       priority,
       status,
       notes,
+      reportToId,
     } = body
 
     if (!isAdmin) {
-      // Non-admins can only update their own tasks' status
-      if (taskToUpdate.assigned_to !== user.id) {
+      const isAssigned = taskToUpdate.assigned_to === user.id
+      const isSupervisor = taskToUpdate.report_to === user.id
+
+      if (!isAssigned && !isSupervisor) {
         return NextResponse.json(
-          { error: "You can only update tasks assigned to you." },
+          { error: "You do not have permission to update this task." },
           { status: 403 }
         )
       }
-      if (
-        title !== undefined ||
-        description !== undefined ||
-        assignedToId !== undefined ||
-        deadline !== undefined ||
-        priority !== undefined ||
-        notes !== undefined
-      ) {
-        return NextResponse.json(
-          { error: "Only administrators can update task fields other than status." },
-          { status: 403 }
-        )
+
+      if (isAssigned) {
+        // Assigned users can only update status
+        if (
+          title !== undefined ||
+          description !== undefined ||
+          assignedToId !== undefined ||
+          deadline !== undefined ||
+          priority !== undefined ||
+          notes !== undefined ||
+          reportToId !== undefined
+        ) {
+          return NextResponse.json(
+            { error: "Only task status can be updated by the assignee." },
+            { status: 403 }
+          )
+        }
+      } else if (isSupervisor) {
+        // Supervisors can only update status, priority, and notes
+        if (
+          title !== undefined ||
+          description !== undefined ||
+          assignedToId !== undefined ||
+          deadline !== undefined ||
+          reportToId !== undefined
+        ) {
+          return NextResponse.json(
+            { error: "Supervisors can only update status, priority, and notes." },
+            { status: 403 }
+          )
+        }
       }
     }
 
@@ -162,6 +244,7 @@ export async function PUT(
       title?: string
       description?: string
       assigned_to?: string
+      report_to?: string | null
       deadline?: string
       priority?: string
       status?: string
@@ -171,6 +254,7 @@ export async function PUT(
     if (title !== undefined) updateData.title = title
     if (description !== undefined) updateData.description = description
     if (assignedToId !== undefined) updateData.assigned_to = assignedToId
+    if (reportToId !== undefined) updateData.report_to = reportToId || null
     if (deadline !== undefined) updateData.deadline = deadline
     if (priority !== undefined) updateData.priority = priority
     if (status !== undefined) updateData.status = status
@@ -189,47 +273,88 @@ export async function PUT(
       )
     }
 
-    const { data: updated, error: fetchError } = await supabase
-      .from("tasks")
-      .select(`
-        id,
-        title,
-        description,
-        deadline,
-        status,
-        priority,
-        notes,
-        assigned_to,
-        profiles!assigned_to (
-          name,
-          avatar,
-          role
-        )
-      `)
-      .eq("id", id)
-      .single()
+    // Retrieve updated task, and its feedback, in parallel
+    const [updatedRes, feedbackRes] = await Promise.all([
+      supabase
+        .from("tasks")
+        .select(`
+          id,
+          title,
+          description,
+          deadline,
+          status,
+          priority,
+          notes,
+          assigned_to,
+          report_to,
+          assignee:profiles!assigned_to (
+            name,
+            avatar,
+            role
+          ),
+          reporter:profiles!report_to (
+            name
+          )
+        `)
+        .eq("id", id)
+        .single(),
+      supabase
+        .from("task_feedback")
+        .select(`
+          id,
+          task_id,
+          content,
+          created_at,
+          author:profiles!author_id (
+            id,
+            name,
+            avatar
+          )
+        `)
+        .eq("task_id", id)
+        .order("created_at", { ascending: true })
+    ])
 
-    if (fetchError || !updated) {
+    if (updatedRes.error || !updatedRes.data) {
       return NextResponse.json(
         { error: "Failed to fetch updated task" },
         { status: 500 }
       )
     }
 
-    const updatedRow = updated as unknown as TaskQueryRow
-    const profile = Array.isArray(updatedRow.profiles) ? updatedRow.profiles[0] : updatedRow.profiles
+    const updatedRow = updatedRes.data as unknown as TaskQueryRow
+    const assigneeProfile = Array.isArray(updatedRow.assignee) ? updatedRow.assignee[0] : updatedRow.assignee
+    const reporterProfile = Array.isArray(updatedRow.reporter) ? updatedRow.reporter[0] : updatedRow.reporter
+
+    const feedbackRows = (feedbackRes.data || []) as unknown as FeedbackQueryRow[]
+    const feedback: TaskFeedback[] = feedbackRows.map((f) => {
+      const authorProfile = Array.isArray(f.author) ? f.author[0] : f.author
+      return {
+        id: f.id,
+        taskId: f.task_id,
+        authorId: authorProfile?.id || "",
+        authorName: authorProfile?.name || "Unknown Author",
+        authorAvatar: authorProfile?.avatar || "",
+        content: f.content,
+        createdAt: f.created_at,
+      }
+    })
+
     const result: ApiTask = {
       id: updatedRow.id,
       title: updatedRow.title,
       description: updatedRow.description || "",
-      assignedTo: profile?.name || "",
+      assignedTo: assigneeProfile?.name || "",
       assignedToId: updatedRow.assigned_to,
-      role: profile?.role === "intern" ? "Intern" : "Employee",
-      avatar: profile?.avatar || "",
+      role: assigneeProfile?.role === "intern" ? "Intern" : "Employee",
+      avatar: assigneeProfile?.avatar || "",
       deadline: updatedRow.deadline,
       status: updatedRow.status,
       priority: updatedRow.priority,
       notes: updatedRow.notes || "",
+      reportTo: reporterProfile?.name || "",
+      reportToId: updatedRow.report_to || "",
+      feedback,
     }
 
     // Notify on status changes

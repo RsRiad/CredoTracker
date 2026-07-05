@@ -21,14 +21,17 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [assignTo, setAssignTo] = useState(defaultAssignee ?? "")
+  const [reportTo, setReportTo] = useState("")
   const [priority, setPriority] = useState("")
   const [deadline, setDeadline] = useState("")
   const [notes, setNotes] = useState("")
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [assignOpen, setAssignOpen] = useState(false)
+  const [reportToOpen, setReportToOpen] = useState(false)
   const [priorityOpen, setPriorityOpen] = useState(false)
 
   const members = useTaskMembers(open)
+  const employeeMembers = members.filter((m) => m.role === "Employee")
 
   const [prevOpen, setPrevOpen] = useState(open)
   const [prevDefaultAssignee, setPrevDefaultAssignee] = useState(defaultAssignee)
@@ -57,6 +60,7 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
   }
 
   const selectedMember = members.find((m) => m.name === assignTo)
+  const selectedReportToMember = employeeMembers.find((m) => m.name === reportTo)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -72,6 +76,8 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
       status: "pending",
       priority: priority as "High" | "Medium" | "Low",
       notes,
+      reportTo: reportTo || undefined,
+      reportToId: selectedReportToMember?.id || undefined,
     })
     onOpenChange(false)
     resetForm()
@@ -81,6 +87,7 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
     setTitle("")
     setDescription("")
     setAssignTo(defaultAssignee ?? "")
+    setReportTo("")
     setPriority("")
     setDeadline("")
     setNotes("")
@@ -138,7 +145,7 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
                     value={assignTo}
                     onChange={(v) => { setAssignTo(v); clearError("assignTo") }}
                     open={assignOpen}
-                    onToggle={(v) => { setAssignOpen(v); setPriorityOpen(false) }}
+                    onToggle={(v) => { setAssignOpen(v); setPriorityOpen(false); setReportToOpen(false) }}
                     members={members}
                     error={!!errors.assignTo}
                   />
@@ -148,6 +155,21 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
                       {errors.assignTo}
                     </p>
                   )}
+                </div>
+
+                {/* Report To */}
+                <div className="space-y-2">
+                  <label className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                    <User className="size-3.5 text-muted-foreground" />
+                    Report To
+                  </label>
+                  <AssigneePicker
+                    value={reportTo}
+                    onChange={(v) => { setReportTo(v) }}
+                    open={reportToOpen}
+                    onToggle={(v) => { setReportToOpen(v); setAssignOpen(false); setPriorityOpen(false) }}
+                    members={employeeMembers}
+                  />
                 </div>
 
                 {/* Priority */}
@@ -161,7 +183,7 @@ export function CreateTaskSheet({ open, onOpenChange, onCreateTask, defaultAssig
                     value={priority as "High" | "Medium" | "Low" | ""}
                     onChange={(v) => { setPriority(v); clearError("priority") }}
                     open={priorityOpen}
-                    onToggle={(v) => { setPriorityOpen(v); setAssignOpen(false) }}
+                    onToggle={(v) => { setPriorityOpen(v); setAssignOpen(false); setReportToOpen(false) }}
                     error={!!errors.priority}
                   />
                   {errors.priority && (

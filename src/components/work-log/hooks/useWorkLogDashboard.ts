@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useCallback, useMemo } from "react"
+import useSWR from "swr"
 import { toast } from "sonner"
 import { FeedEntry } from "../TeamFeedList"
 import { WorkLogSubmitData, WORK_TYPES } from "../TodayLogForm"
@@ -22,22 +23,8 @@ export function useWorkLogDashboard(userId: string, userName: string) {
   const [activeTab, setActiveTab] = useState<TabId>("daily")
   const [selectedFilter, setSelectedFilter] = useState<string>("All")
 
-  // State for user's logs
-  const [logsList, setLogsList] = useState<FeedEntry[]>([])
+  // Submitting state for form
   const [submitting, setSubmitting] = useState(false)
-  const [loadingData, setLoadingData] = useState(true)
-
-  // Stats state loaded from API
-  const [stats, setStats] = useState<DashboardStats>({
-    streakCount: 0,
-    weeklyStatus: [false, false, false, false, false, false, false],
-    summary: {
-      logsSubmitted: 0,
-      consistency: 100,
-      missedDays: 0,
-      mostUsedType: "N/A"
-    }
-  })
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState("")
@@ -46,44 +33,39 @@ export function useWorkLogDashboard(userId: string, userName: string) {
   // Calendar state
   const [currentMonth, setCurrentMonth] = useState(new Date())
 
+  // ------------------------------------------------------------------
+  // Data fetching via SWR
+  // ------------------------------------------------------------------
+  const { data: logsData, isLoading: logsLoading, mutate: mutateLogs } = useSWR<{ data: FeedEntry[] }>(
+    "/api/work-logs",
+    { revalidateOnFocus: false }
+  )
+
+  const { data: statsData, isLoading: statsLoading, mutate: mutateStats } = useSWR<DashboardStats>(
+    `/api/work-logs/stats?userId=${userId}`,
+    { revalidateOnFocus: false }
+  )
+
+  const logsList = logsData?.data || []
+  const loadingData = logsLoading || statsLoading
+
+  const stats: DashboardStats = statsData ?? {
+    streakCount: 0,
+    weeklyStatus: [false, false, false, false, false, false, false],
+    summary: {
+      logsSubmitted: 0,
+      consistency: 100,
+      missedDays: 0,
+      mostUsedType: "N/A"
+    }
+  }
+
   const streakCount = stats.streakCount
   const weeklyStatus = stats.weeklyStatus
 
-  // ------------------------------------------------------------------
-  // Data fetching
-  // ------------------------------------------------------------------
   const reloadData = useCallback(async () => {
-    const [logsRes, statsRes] = await Promise.all([
-      fetch("/api/work-logs"),
-      fetch(`/api/work-logs/stats?userId=${userId}`)
-    ])
-
-    if (logsRes.ok) {
-      const logsData = await logsRes.json()
-      setLogsList(logsData.data || [])
-    }
-
-    if (statsRes.ok) {
-      const statsData = await statsRes.json()
-      setStats(statsData)
-    }
-  }, [userId])
-
-  useEffect(() => {
-    let active = true
-    const loadDashboardData = async () => {
-      try {
-        await reloadData()
-      } catch (err) {
-        console.error("Failed to load dashboard logs or stats:", err)
-      } finally {
-        if (active) setLoadingData(false)
-      }
-    }
-
-    loadDashboardData()
-    return () => { active = false }
-  }, [reloadData])
+    await Promise.all([mutateLogs(), mutateStats()])
+  }, [mutateLogs, mutateStats])
 
   // ------------------------------------------------------------------
   // Today's log derived data

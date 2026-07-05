@@ -35,6 +35,16 @@ export interface ApiEmployee {
   phone: string
 }
 
+export interface TaskFeedback {
+  id: string
+  taskId: string
+  authorId: string
+  authorName: string
+  authorAvatar: string
+  content: string
+  createdAt: string
+}
+
 export interface ApiTask {
   id: string
   title: string
@@ -47,6 +57,9 @@ export interface ApiTask {
   status: "pending" | "in-progress" | "completed" | "missed"
   priority: "High" | "Medium" | "Low"
   notes?: string
+  reportTo?: string
+  reportToId?: string
+  feedback?: TaskFeedback[]
 }
 
 export interface ApiMember {
@@ -62,3 +75,4 @@ export interface PaginatedResponse<T> {
   page: number
   totalPages: number
 }
+

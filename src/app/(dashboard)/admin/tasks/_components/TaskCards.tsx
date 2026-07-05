@@ -38,6 +38,13 @@ export function TaskCards({ tasks, onEdit, onDelete }: TaskCardsProps) {
             </div>
             <span className="text-xs text-muted-foreground">{formatDeadline(task.deadline)}</span>
           </div>
+
+          {task.reportTo && (
+            <div className="text-xs text-muted-foreground">
+              Report To: <span className="font-medium text-foreground">{task.reportTo}</span>
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <div className="flex gap-2">
               <Badge variant="outline" className="border-none bg-muted text-muted-foreground">

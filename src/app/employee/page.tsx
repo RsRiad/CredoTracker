@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import useSWR from "swr"
 import { useAuth } from "@/components/providers/auth-provider"
 import { StatCard } from "@/components/widgets/StatCard"
 import { ClipboardList, CheckCircle, Clock, FolderOpen, ChevronRight } from "lucide-react"
@@ -14,34 +15,28 @@ import { SkeletonEmployeeDashboard } from "@/components/widgets/Skeletons"
 
 export default function EmployeeDashboard() {
   const { profile, loading: authLoading } = useAuth()
-  const [employee, setEmployee] = useState<ApiEmployee | null>(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("cached_employee")
-      if (cached) {
-        try { return JSON.parse(cached) } catch {}
-      }
-    }
-    return null
-  })
-  const [tasks, setTasks] = useState<ApiTask[]>(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("cached_employee_tasks")
-      if (cached) {
-        try { return JSON.parse(cached) } catch {}
-      }
-    }
-    return []
-  })
-  const [loadingData, setLoadingData] = useState(() => {
-    if (typeof window !== "undefined") {
-      const cached = localStorage.getItem("cached_employee")
-      if (cached) return false
-    }
-    return true
-  })
-  const [error, setError] = useState("")
 
-  const isLoading = authLoading || (profile?.role === "employee" && loadingData)
+  // Fetch employee profile via SWR (conditional on auth)
+  const { data: empData, mutate: mutateEmployee } = useSWR<{ employee: ApiEmployee }>(
+    profile?.role === "employee" ? `/api/employees/${profile.id}` : null,
+    { revalidateOnFocus: false }
+  )
+
+  // Fetch tasks via SWR (conditional on auth)
+  const { data: tasksData, isLoading: tasksLoading, mutate: mutateTasks } = useSWR<{ data: ApiTask[] }>(
+    profile?.role === "employee" ? "/api/tasks" : null,
+    { revalidateOnFocus: false }
+  )
+
+  const employee = empData?.employee ?? null
+  const allTasks = tasksData?.data || []
+  // Only show tasks assigned to this employee
+  const tasks = profile ? allTasks.filter((t) => t.assignedToId === profile.id) : []
+  // Show tasks reporting to this employee
+  const reportingTasks = profile ? allTasks.filter((t) => t.reportToId === profile.id) : []
+  const [error] = useState("")
+
+  const isLoading = authLoading || (profile?.role === "employee" && tasksLoading && !tasksData)
 
   const handleUpdateStatus = async (taskId: string, status: ApiTask["status"]) => {
     try {
@@ -51,67 +46,19 @@ export default function EmployeeDashboard() {
         body: JSON.stringify({ status }),
       })
       if (!res.ok) throw new Error("Failed to update task status")
-      setTasks((prev) => {
-        const updated = prev.map((t) => (t.id === taskId ? { ...t, status } : t))
-        localStorage.setItem("cached_employee_tasks", JSON.stringify(updated))
-        return updated
-      })
+      // Optimistically update SWR cache
+      mutateTasks(
+        (current) =>
+          current
+            ? { data: current.data.map((t) => (t.id === taskId ? { ...t, status } : t)) }
+            : current,
+        { revalidate: false }
+      )
       toast.success("Task status updated")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update task status")
     }
   }
-
-  useEffect(() => {
-    if (authLoading) return
-    if (!profile || profile.role !== "employee") {
-      return
-    }
-
-    let cancelled = false
-    const fetchData = async () => {
-      if (!employee || tasks.length === 0) {
-        setLoadingData(true)
-      }
-
-      try {
-        const [empRes, tasksRes] = await Promise.all([
-          fetch(`/api/employees/${profile.id}`),
-          fetch("/api/tasks"),
-        ])
-
-        if (cancelled) return
-
-        if (!empRes.ok) throw new Error("Failed to fetch employee profile")
-        const empData = await empRes.json()
-        setEmployee(empData.employee)
-        localStorage.setItem("cached_employee", JSON.stringify(empData.employee))
-
-        if (tasksRes.ok) {
-          const tasksData = await tasksRes.json()
-          const allTasks: ApiTask[] = tasksData.data || []
-          // Only show tasks assigned to this employee
-          const filtered = allTasks.filter((t) => t.assignedToId === profile.id)
-          setTasks(filtered)
-          localStorage.setItem("cached_employee_tasks", JSON.stringify(filtered))
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load data")
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingData(false)
-        }
-      }
-    }
-
-    fetchData()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, profile])
 
   if (isLoading) {
     return <SkeletonEmployeeDashboard />
@@ -200,14 +147,19 @@ export default function EmployeeDashboard() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-10 items-start">
-        <div className="lg:col-span-6">
-          <EmployeeRecentTasks tasks={tasks} onUpdateStatus={handleUpdateStatus} />
+        <div className="lg:col-span-6 space-y-6">
+          <EmployeeRecentTasks tasks={tasks} onUpdateStatus={handleUpdateStatus} title="My Tasks" />
+          <EmployeeRecentTasks
+            tasks={reportingTasks}
+            onUpdateStatus={handleUpdateStatus}
+            title="Tasks Reporting to Me"
+          />
         </div>
         <div className="lg:col-span-4">
           {employee && (
             <EmployeeProfile
               employee={employee}
-              onUpdate={(updated) => setEmployee(updated)}
+              onUpdate={(updated) => mutateEmployee({ employee: updated }, { revalidate: false })}
             />
           )}
         </div>

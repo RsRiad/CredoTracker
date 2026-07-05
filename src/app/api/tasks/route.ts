@@ -12,7 +12,8 @@ interface TaskQueryRow {
   priority: "High" | "Medium" | "Low"
   notes: string | null
   assigned_to: string
-  profiles: {
+  report_to: string | null
+  assignee: {
     name: string
     avatar: string | null
     role: string
@@ -20,6 +21,11 @@ interface TaskQueryRow {
     name: string
     avatar: string | null
     role: string
+  }[] | null
+  reporter: {
+    name: string
+  } | {
+    name: string
   }[] | null
 }
 
@@ -38,10 +44,14 @@ export async function GET(request: Request) {
         priority,
         notes,
         assigned_to,
-        profiles!assigned_to (
+        report_to,
+        assignee:profiles!assigned_to (
           name,
           avatar,
           role
+        ),
+        reporter:profiles!report_to (
+          name
         )
       `)
       .order("created_at", { ascending: false })
@@ -54,19 +64,22 @@ export async function GET(request: Request) {
     }
 
     const tasks: ApiTask[] = (data as unknown as TaskQueryRow[] || []).map((item: TaskQueryRow) => {
-      const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
+      const assigneeProfile = Array.isArray(item.assignee) ? item.assignee[0] : item.assignee
+      const reporterProfile = Array.isArray(item.reporter) ? item.reporter[0] : item.reporter
       return {
         id: item.id,
         title: item.title,
         description: item.description || "",
-        assignedTo: profile?.name || "",
+        assignedTo: assigneeProfile?.name || "",
         assignedToId: item.assigned_to,
-        role: profile?.role === "intern" ? "Intern" : "Employee",
-        avatar: profile?.avatar || "",
+        role: assigneeProfile?.role === "intern" ? "Intern" : "Employee",
+        avatar: assigneeProfile?.avatar || "",
         deadline: item.deadline,
         status: item.status,
         priority: item.priority,
         notes: item.notes || "",
+        reportTo: reporterProfile?.name || "",
+        reportToId: item.report_to || "",
       }
     })
 
@@ -92,6 +105,7 @@ export async function POST(request: Request) {
       deadline,
       priority,
       notes,
+      reportToId,
     } = body
 
     if (!title || !description || !assignedToId || !deadline || !priority) {
@@ -128,6 +142,7 @@ export async function POST(request: Request) {
         title,
         description,
         assigned_to: assignedToId,
+        report_to: reportToId || null,
         created_by: user.id,
         deadline,
         status: "pending",
@@ -143,10 +158,14 @@ export async function POST(request: Request) {
         priority,
         notes,
         assigned_to,
-        profiles!assigned_to (
+        report_to,
+        assignee:profiles!assigned_to (
           name,
           avatar,
           role
+        ),
+        reporter:profiles!report_to (
+          name
         )
       `)
       .single()
@@ -159,19 +178,22 @@ export async function POST(request: Request) {
     }
 
     const taskData = data as unknown as TaskQueryRow
-    const profile = Array.isArray(taskData.profiles) ? taskData.profiles[0] : taskData.profiles
+    const assigneeProfile = Array.isArray(taskData.assignee) ? taskData.assignee[0] : taskData.assignee
+    const reporterProfile = Array.isArray(taskData.reporter) ? taskData.reporter[0] : taskData.reporter
     const task: ApiTask = {
       id: taskData.id,
       title: taskData.title,
       description: taskData.description || "",
-      assignedTo: profile?.name || "",
+      assignedTo: assigneeProfile?.name || "",
       assignedToId: taskData.assigned_to,
-      role: profile?.role === "intern" ? "Intern" : "Employee",
-      avatar: profile?.avatar || "",
+      role: assigneeProfile?.role === "intern" ? "Intern" : "Employee",
+      avatar: assigneeProfile?.avatar || "",
       deadline: taskData.deadline,
       status: taskData.status,
       priority: taskData.priority,
       notes: taskData.notes || "",
+      reportTo: reporterProfile?.name || "",
+      reportToId: taskData.report_to || "",
     }
 
     // Notify the assigned user

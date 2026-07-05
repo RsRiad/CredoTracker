@@ -60,6 +60,7 @@ CREATE TABLE public.tasks (
   title        TEXT NOT NULL,
   description  TEXT DEFAULT '',
   assigned_to  UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  report_to    UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   created_by   UUID NOT NULL REFERENCES public.profiles(id),
   deadline     TIMESTAMPTZ NOT NULL,
   status       task_status NOT NULL DEFAULT 'pending',
@@ -100,6 +101,7 @@ CREATE TABLE public.notifications (
 
 -- ── INDEXES ────────────────────────────────────────────────────────────
 CREATE INDEX idx_tasks_assigned   ON public.tasks(assigned_to);
+CREATE INDEX idx_tasks_report_to  ON public.tasks(report_to);
 CREATE INDEX idx_tasks_status     ON public.tasks(status);
 CREATE INDEX idx_tasks_created_by ON public.tasks(created_by);
 CREATE INDEX idx_logs_user        ON public.activity_logs(user_id);
@@ -272,3 +274,39 @@ CREATE POLICY "Admins manage all email logs"
   ON public.email_logs FOR ALL
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
+
+-- ── TASK FEEDBACK ──────────────────────────────────────────────────────
+CREATE TABLE public.task_feedback (
+  id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  task_id      UUID NOT NULL REFERENCES public.tasks(id) ON DELETE CASCADE,
+  author_id    UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  content      TEXT NOT NULL,
+  created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_task_feedback_task   ON public.task_feedback(task_id);
+CREATE INDEX idx_task_feedback_author ON public.task_feedback(author_id);
+
+ALTER TABLE public.task_feedback ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Admins manage all task feedback; users read own"
+  ON public.task_feedback FOR SELECT
+  USING (
+    public.is_admin() OR
+    EXISTS (
+      SELECT 1 FROM public.tasks
+      WHERE tasks.id = task_feedback.task_id
+      AND (tasks.assigned_to = auth.uid() OR tasks.report_to = auth.uid())
+    )
+  );
+
+CREATE POLICY "Admins or supervisors insert task feedback"
+  ON public.task_feedback FOR INSERT
+  WITH CHECK (
+    public.is_admin() OR
+    EXISTS (
+      SELECT 1 FROM public.tasks
+      WHERE tasks.id = task_feedback.task_id
+      AND tasks.report_to = auth.uid()
+    )
+  );

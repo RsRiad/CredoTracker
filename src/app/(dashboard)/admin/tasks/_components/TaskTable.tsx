@@ -31,8 +31,9 @@ export function TaskTable({ tasks, currentPage, itemsPerPage, onEdit, onDelete }
           <TableRow className="border-b border-border">
             <TableHead className="w-12">#</TableHead>
             <TableHead>Task Title</TableHead>
-            <TableHead className="w-[180px]">Description</TableHead>
+            {/* <TableHead className="w-[180px]">Description</TableHead> */}
             <TableHead>Assigned To</TableHead>
+            <TableHead>Report To</TableHead>
             <TableHead>Type</TableHead>
             <TableHead>Priority</TableHead>
             <TableHead>Deadline</TableHead>
@@ -47,9 +48,9 @@ export function TaskTable({ tasks, currentPage, itemsPerPage, onEdit, onDelete }
                 {(currentPage - 1) * itemsPerPage + index + 1}
               </TableCell>
               <TableCell className="py-4 font-medium max-w-[200px] truncate">{task.title}</TableCell>
-              <TableCell className="py-4 max-w-[180px] text-sm text-muted-foreground truncate">
+              {/* <TableCell className="py-4 max-w-[180px] text-sm text-muted-foreground truncate">
                 {task.description}
-              </TableCell>
+              </TableCell> */}
               <TableCell className="py-4">
                 <div className="flex items-center gap-3">
                   <Avatar className="h-8 w-8">
@@ -58,6 +59,9 @@ export function TaskTable({ tasks, currentPage, itemsPerPage, onEdit, onDelete }
                   </Avatar>
                   <span className="font-medium">{task.assignedTo}</span>
                 </div>
+              </TableCell>
+              <TableCell className="py-4">
+                <span className="text-sm font-medium text-muted-foreground">{task.reportTo || "—"}</span>
               </TableCell>
               <TableCell className="py-4">
                 <RoleBadge role={task.role} />

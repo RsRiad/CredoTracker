@@ -1,3 +1,5 @@
+import type { TaskFeedback } from "./types"
+
 export type TaskStatus = "pending" | "in-progress" | "completed" | "missed"
 export type TaskType = "Employee" | "Intern"
 export type TaskPriority = "High" | "Medium" | "Low"
@@ -14,6 +16,9 @@ export interface Task {
   status: TaskStatus
   priority: TaskPriority
   notes?: string
+  reportTo?: string
+  reportToId?: string
+  feedback?: TaskFeedback[]
 }
 
 

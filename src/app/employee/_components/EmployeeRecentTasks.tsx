@@ -31,9 +31,10 @@ import { TaskDetailsPanel } from "@/components/widgets"
 interface EmployeeRecentTasksProps {
   tasks: ApiTask[]
   onUpdateStatus: (taskId: string, status: ApiTask["status"]) => void
+  title?: string
 }
 
-export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTasksProps) {
+export function EmployeeRecentTasks({ tasks, onUpdateStatus, title = "My Tasks" }: EmployeeRecentTasksProps) {
   const [selectedTask, setSelectedTask] = useState<ApiTask | null>(null)
   const recent = tasks.slice(0, 8)
 
@@ -46,11 +47,11 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
     return (
       <Card>
         <CardHeader>
-          <CardTitle>My Tasks</CardTitle>
+          <CardTitle>{title}</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="py-8 text-center text-sm text-muted-foreground">
-            No tasks assigned to you yet.
+            No tasks found.
           </p>
         </CardContent>
       </Card>
@@ -61,7 +62,7 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle>My Tasks</CardTitle>
+          <CardTitle>{title}</CardTitle>
           <span className="text-xs text-muted-foreground">
             {tasks.length} total
           </span>
@@ -87,7 +88,7 @@ export function EmployeeRecentTasks({ tasks, onUpdateStatus }: EmployeeRecentTas
                   className="border-b border-border hover:bg-muted/50 transition-colors cursor-pointer"
                   onClick={() => setSelectedTask(task)}
                 >
-                  <TableCell className="pl-5 py-4 max-w-[280px] lg:max-w-[420px] whitespace-normal">
+                  <TableCell className="pl-5 py-4 max-w-[200px] lg:max-w-[320px] whitespace-normal">
                     <p className="font-medium text-foreground truncate">{task.title}</p>
                     {task.description && (
                       <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1 break-words">
