@@ -1,0 +1,1 @@
+export { TaskDetailsPanel } from "./TaskDetailsPanel"
