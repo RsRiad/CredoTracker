@@ -5,7 +5,7 @@ import useSWR from "swr"
 import { SlidePanel } from "./SlidePanel"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Calendar, FileText, MessageSquare, User, Send } from "lucide-react"
+import { Calendar, FileText, MessageSquare, User, Send, Paperclip, ExternalLink } from "lucide-react"
 import { statusStyles, priorityStyles, formatDeadline } from "@/lib/tasks"
 import type { ApiTask } from "@/lib/types"
 import type { Task } from "@/lib/tasks"
@@ -29,6 +29,7 @@ interface TaskDetailsPanelProps {
 export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps) {
   const { profile } = useAuth()
   const [feedbackText, setFeedbackText] = useState("")
+  const [attachmentUrl, setAttachmentUrl] = useState("")
   const [submittingFeedback, setSubmittingFeedback] = useState(false)
   
   const [notesText, setNotesText] = useState("")
@@ -66,6 +67,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
   const title = task.title || "Untitled Task"
   const description = task.description || "No description provided."
   const assignedTo = task.assignedTo || "Unassigned"
+  const assignedToId = task.assignedToId || ""
   const role = task.role || "Member"
   const avatar = task.avatar || ""
   const deadline = task.deadline ? formatDeadline(task.deadline) : "No deadline"
@@ -78,12 +80,28 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
   const reportToId = detailedTask?.reportToId || task.reportToId || ""
 
   // Determine permissions
+  const isAssignee = assignedToId === profile?.id
   const isSupervisor = reportToId === profile?.id
   const isAdmin = profile?.role === "admin"
   
-  // Supervisor can update status, priority and notes. Admin does this from edit sheet, but let's check
-  const canUpdateTask = isSupervisor
-  const canAddFeedback = isAdmin || isSupervisor
+  const canUpdateStatus = isAssignee || isSupervisor || isAdmin
+  const canUpdatePriorityAndNotes = isSupervisor || isAdmin
+  const canAddFeedback = isAdmin || isSupervisor || isAssignee
+
+  // Check if deadline is missed (and task is not completed)
+  let isDeadlineMissed = false
+  if (task.deadline) {
+    const deadlineDate = new Date(task.deadline)
+    isDeadlineMissed = deadlineDate < new Date() && status !== "completed"
+  }
+
+  // Determine if status dropdown should be locked/disabled
+  const isStatusDisabled = updatingTask || (isAssignee && (status === "under-review" || isDeadlineMissed))
+
+  // Filter status choices based on role
+  const allowedStatuses = (isSupervisor || isAdmin)
+    ? ["pending", "in-progress", "under-review", "completed", "missed"]
+    : ["pending", "in-progress", "under-review"]
 
   const handleUpdateTaskField = async (field: "status" | "priority", value: string) => {
     if (!task?.id) return
@@ -106,7 +124,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
           return {
             task: {
               ...current.task,
-              [field]: value,
+              [field]: value as ApiTask["status"] & ApiTask["priority"],
             },
           }
         },
@@ -164,7 +182,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
       const res = await fetch(`/api/tasks/${task.id}/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: feedbackText }),
+        body: JSON.stringify({ content: feedbackText, attachmentUrl }),
       })
       if (!res.ok) throw new Error("Failed to add feedback")
       const data = await res.json()
@@ -183,6 +201,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
         { revalidate: false }
       )
       setFeedbackText("")
+      setAttachmentUrl("")
       toast.success("Feedback added successfully!")
     } catch (err) {
       toast.error("Failed to add feedback")
@@ -207,20 +226,21 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
             <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
               Status
             </span>
-            {canUpdateTask ? (
+            {canUpdateStatus ? (
               <Select
                 value={status}
                 onValueChange={(newStatus) => { if (newStatus) handleUpdateTaskField("status", newStatus) }}
-                disabled={updatingTask}
+                disabled={isStatusDisabled}
               >
                 <SelectTrigger className="h-7 w-full text-xs border-none bg-background shadow-none px-2 rounded-lg cursor-pointer">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="in-progress">In Progress</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  <SelectItem value="missed">Missed</SelectItem>
+                  {allowedStatuses.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {statusStyles[s as ApiTask["status"]]?.label || s}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             ) : (
@@ -237,7 +257,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
             <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
               Priority
             </span>
-            {canUpdateTask ? (
+            {canUpdatePriorityAndNotes ? (
               <Select
                 value={priority}
                 onValueChange={(newPriority) => { if (newPriority) handleUpdateTaskField("priority", newPriority) }}
@@ -272,7 +292,10 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
             <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
               Deadline
             </span>
-            <span className="text-sm font-medium text-foreground mt-0.5">{deadline}</span>
+            <span className="text-sm font-medium text-foreground mt-0.5 flex items-center gap-1.5">
+              {isDeadlineMissed && <span className="text-red-500 font-bold">⚠ Missed</span>}
+              {deadline}
+            </span>
           </div>
         </div>
 
@@ -331,7 +354,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
           <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">
             Task Notes / Instructions
           </span>
-          {canUpdateTask ? (
+          {canUpdatePriorityAndNotes ? (
             <div className="space-y-2">
               <textarea
                 value={notesText}
@@ -359,7 +382,7 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
         <div className="flex flex-col gap-2">
           <span className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider flex items-center gap-1.5">
             <MessageSquare className="size-3 text-muted-foreground" />
-            Admin / Supervisor Feedback
+            Task Feedback & Updates
           </span>
 
           {loadingFeedback ? (
@@ -387,35 +410,58 @@ export function TaskDetailsPanel({ task, open, onClose }: TaskDetailsPanelProps)
                   <p className="text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed">
                     {fb.content}
                   </p>
+                  {fb.attachmentUrl && (
+                    <div className="pt-1">
+                      <a
+                        href={fb.attachmentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline bg-primary/5 hover:bg-primary/10 px-2 py-0.5 rounded-lg border border-primary/10 transition-colors"
+                      >
+                        <Paperclip className="size-3" />
+                        Attachment
+                        <ExternalLink className="size-2.5 ml-0.5" />
+                      </a>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           )}
 
-          {/* Supervisor/Admin feedback posting box */}
+          {/* Feedback posting box */}
           {canAddFeedback && (
-            <div className="flex gap-2 items-end pt-3">
+            <div className="flex flex-col gap-2 pt-3 border-t border-border mt-2">
               <textarea
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="Drop task feedback..."
-                className="flex-1 min-h-[60px] max-h-[120px] rounded-xl border border-input bg-background px-3 py-2 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                placeholder="Type feedback or updates..."
+                className="w-full min-h-[60px] max-h-[120px] rounded-xl border border-input bg-background px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 resize-none"
                 disabled={submittingFeedback}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault()
-                    handleAddFeedback()
-                  }
-                }}
               />
-              <Button
-                type="button"
-                onClick={handleAddFeedback}
-                disabled={submittingFeedback || !feedbackText.trim()}
-                className="size-8 p-0 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 flex items-center justify-center cursor-pointer"
-              >
-                <Send className="size-3.5" />
-              </Button>
+              <div className="flex gap-2 items-center">
+                <div className="flex-1 relative">
+                  <Paperclip className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                  <input
+                    type="url"
+                    value={attachmentUrl}
+                    onChange={(e) => setAttachmentUrl(e.target.value)}
+                    placeholder="Attachment Link (optional)..."
+                    className="w-full h-8 pl-8 pr-3 rounded-lg border border-input bg-background text-[11px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    disabled={submittingFeedback}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  onClick={handleAddFeedback}
+                  disabled={submittingFeedback || !feedbackText.trim()}
+                  className="h-8 px-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 flex items-center justify-center gap-1 cursor-pointer text-xs"
+                >
+                  <Send className="size-3" />
+                  Send
+                </Button>
+              </div>
             </div>
           )}
         </div>

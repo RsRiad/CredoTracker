@@ -1,6 +1,6 @@
 import type { TaskFeedback } from "./types"
 
-export type TaskStatus = "pending" | "in-progress" | "completed" | "missed"
+export type TaskStatus = "pending" | "in-progress" | "completed" | "missed" | "under-review"
 export type TaskType = "Employee" | "Intern"
 export type TaskPriority = "High" | "Medium" | "Low"
 
@@ -47,6 +47,10 @@ export const statusStyles: Record<TaskStatus, { label: string; classes: string }
   "in-progress": {
     label: "In Progress",
     classes: "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+  },
+  "under-review": {
+    label: "Under Review",
+    classes: "bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
   },
   completed: {
     label: "Completed",

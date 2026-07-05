@@ -19,8 +19,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Pagination } from "@/components/widgets/Pagination"
-import { Task, statusStyles, priorityStyles, formatDeadline } from "@/lib/tasks"
-import { CheckCircle, Clock, ChevronRight } from "lucide-react"
+import { statusStyles, priorityStyles, formatDeadline } from "@/lib/tasks"
+import type { Task } from "@/lib/tasks"
+import { CheckCircle, Clock } from "lucide-react"
 import { TaskDetailsPanel } from "@/components/widgets"
 
 interface InternTasksProps {
@@ -32,6 +33,7 @@ const tabs = [
   { id: "all", label: "All Tasks" },
   { id: "pending", label: "Pending" },
   { id: "in-progress", label: "In Progress" },
+  { id: "under-review", label: "Under Review" },
   { id: "completed", label: "Completed" },
   { id: "missed", label: "Missed" },
 ] as const
@@ -63,8 +65,39 @@ export function InternTasks({ tasks, onUpdateStatus }: InternTasksProps) {
   )
 
   const handleStatusChange = (taskId: string, value: string) => {
-    if (value !== "pending" && value !== "in-progress" && value !== "completed" && value !== "missed") return
-    onUpdateStatus(taskId, value)
+    if (
+      value !== "pending" &&
+      value !== "in-progress" &&
+      value !== "completed" &&
+      value !== "missed" &&
+      value !== "under-review"
+    ) {
+      return
+    }
+    onUpdateStatus(taskId, value as Task["status"])
+  }
+
+  const getTaskStatusPermissions = (task: Task) => {
+    // Interns are always assignees
+    let isDeadlineMissed = false
+    if (task.deadline) {
+      const deadlineDate = new Date(task.deadline)
+      isDeadlineMissed = deadlineDate < new Date() && task.status !== "completed"
+    }
+
+    const isDisabled = task.status === "under-review" || isDeadlineMissed
+
+    const options = [
+      { value: "pending", label: "Pending" },
+      { value: "in-progress", label: "In Progress", icon: Clock },
+      { value: "under-review", label: "Under Review" },
+    ]
+
+    return {
+      isDisabled,
+      options,
+      isDeadlineMissed,
+    }
   }
 
   return (
@@ -124,74 +157,71 @@ export function InternTasks({ tasks, onUpdateStatus }: InternTasksProps) {
                 </TableCell>
               </TableRow>
             ) : (
-              paginated.map((task, index) => (
-                <TableRow
-                  key={task.id}
-                  className="border-b border-border hover:bg-muted/50 transition-colors cursor-pointer"
-                  onClick={() => setSelectedTask(task)}
-                >
-                  <TableCell className="py-4 text-muted-foreground">
-                    {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
-                  </TableCell>
-                  <TableCell className="py-4 font-medium max-w-[200px] truncate">{task.title}</TableCell>
-                  <TableCell className="py-4 max-w-[200px] text-sm text-muted-foreground truncate">
-                    {task.description}
-                  </TableCell>
-                  <TableCell className="py-4">
-                    <Badge variant="outline" className={`border-none ${priorityStyles[task.priority].classes}`}>
-                      {task.priority}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="py-4 text-muted-foreground">
-                    <div className="flex items-center gap-1">
-                      {task.status === "missed" && <span className="text-red-500">⚠</span>}
-                      {formatDeadline(task.deadline)}
-                    </div>
-                  </TableCell>
-                  <TableCell className="py-4">
-                    <Badge variant="outline" className={`border-none ${statusStyles[task.status].classes}`}>
-                      {statusStyles[task.status].label}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="py-4 text-right">
-                    <div onClick={(e) => e.stopPropagation()} className="inline-block">
-                      {task.status !== "completed" && task.status !== "missed" ? (
-                        <Select
-                          value={task.status}
-                          onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
-                        >
-                          <SelectTrigger className="h-8 w-auto min-w-[110px]">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="in-progress">
-                              <span className="flex items-center gap-1.5">
-                                <Clock className="size-3.5 text-blue-500" />
-                                In Progress
-                              </span>
-                            </SelectItem>
-                            <SelectItem value="completed">
-                              <span className="flex items-center gap-1.5">
-                                <CheckCircle className="size-3.5 text-emerald-500" />
-                                Completed
-                              </span>
-                            </SelectItem>
-                            {task.status === "in-progress" && (
-                              <SelectItem value="pending">
-                                <span className="flex items-center gap-1.5">Back to Pending</span>
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">
-                          {task.status === "completed" ? "Done" : "Overdue"}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
+              paginated.map((task, index) => {
+                const { isDisabled, options, isDeadlineMissed } = getTaskStatusPermissions(task)
+                const showDropdown = task.status !== "completed" && task.status !== "missed"
+
+                return (
+                  <TableRow
+                    key={task.id}
+                    className="border-b border-border hover:bg-muted/50 transition-colors cursor-pointer"
+                    onClick={() => setSelectedTask(task)}
+                  >
+                    <TableCell className="py-4 text-muted-foreground">
+                      {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                    </TableCell>
+                    <TableCell className="py-4 font-medium max-w-[200px] truncate">{task.title}</TableCell>
+                    <TableCell className="py-4 max-w-[200px] text-sm text-muted-foreground truncate">
+                      {task.description}
+                    </TableCell>
+                    <TableCell className="py-4">
+                      <Badge variant="outline" className={`border-none ${priorityStyles[task.priority].classes}`}>
+                        {task.priority}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="py-4 text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        {isDeadlineMissed && <span className="text-red-500">⚠</span>}
+                        {formatDeadline(task.deadline)}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-4">
+                      <Badge variant="outline" className={`border-none ${statusStyles[task.status].classes}`}>
+                        {statusStyles[task.status].label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="py-4 text-right">
+                      <div onClick={(e) => e.stopPropagation()} className="inline-block">
+                        {showDropdown ? (
+                          <Select
+                            value={task.status}
+                            onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
+                            disabled={isDisabled}
+                          >
+                            <SelectTrigger className="h-8 w-auto min-w-[110px] cursor-pointer">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {options.map((opt) => (
+                                <SelectItem key={opt.value} value={opt.value}>
+                                  <span className="flex items-center gap-1.5 cursor-pointer">
+                                    {opt.icon && <opt.icon className="size-3.5" />}
+                                    {opt.label}
+                                  </span>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">
+                            {task.status === "completed" ? "Done" : isDeadlineMissed ? "Overdue" : statusStyles[task.status].label}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })
             )}
           </TableBody>
         </Table>
@@ -204,77 +234,80 @@ export function InternTasks({ tasks, onUpdateStatus }: InternTasksProps) {
             No tasks in this category
           </div>
         ) : (
-          paginated.map((task) => (
-            <div
-              key={task.id}
-              className="p-4 space-y-3 cursor-pointer hover:bg-muted/40 transition-colors"
-              onClick={() => setSelectedTask(task)}
-            >
-              <div className="flex justify-between items-start">
-                <h3 className="font-medium text-sm">{task.title}</h3>
-                <Badge variant="outline" className={`border-none shrink-0 ${statusStyles[task.status].classes}`}>
-                  {statusStyles[task.status].label}
-                </Badge>
-              </div>
+          paginated.map((task) => {
+            const { isDisabled, options, isDeadlineMissed } = getTaskStatusPermissions(task)
+            const showDropdown = task.status !== "completed" && task.status !== "missed"
 
-              <p className="text-xs text-muted-foreground line-clamp-2">{task.description}</p>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className={`border-none text-xs ${priorityStyles[task.priority].classes}`}>
-                    {task.priority}
+            return (
+              <div
+                key={task.id}
+                className="p-4 space-y-3 cursor-pointer hover:bg-muted/40 transition-colors"
+                onClick={() => setSelectedTask(task)}
+              >
+                <div className="flex justify-between items-start">
+                  <h3 className="font-medium text-sm">{task.title}</h3>
+                  <Badge variant="outline" className={`border-none shrink-0 ${statusStyles[task.status].classes}`}>
+                    {statusStyles[task.status].label}
                   </Badge>
-                  <span className="text-xs text-muted-foreground">{formatDeadline(task.deadline)}</span>
                 </div>
 
-                <div onClick={(e) => e.stopPropagation()}>
-                  {task.status !== "completed" && task.status !== "missed" ? (
-                    <Select
-                      value={task.status}
-                      onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
-                    >
-                      <SelectTrigger className="h-7 w-auto min-w-[100px] gap-1 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="in-progress">
-                          <span className="flex items-center gap-1.5">
-                            <Clock className="size-3 text-blue-500" />
-                            In Progress
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="completed">
-                          <span className="flex items-center gap-1.5">
-                            <CheckCircle className="size-3 text-emerald-500" />
-                            Completed
-                          </span>
-                        </SelectItem>
-                        {task.status === "in-progress" && (
-                          <SelectItem value="pending">
-                            <span className="flex items-center gap-1.5">Back to Pending</span>
-                          </SelectItem>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      {task.status === "completed" ? "Done ✓" : "Overdue"}
-                    </span>
-                  )}
+                <p className="text-xs text-muted-foreground line-clamp-2">{task.description}</p>
+
+                <div className="flex justify-between items-center text-xs text-muted-foreground pt-1">
+                  <div className="flex gap-2 items-center">
+                    <Badge variant="outline" className={`border-none ${priorityStyles[task.priority].classes}`}>
+                      {task.priority}
+                    </Badge>
+                    <span>{formatDeadline(task.deadline)}</span>
+                  </div>
+
+                  <div onClick={(e) => e.stopPropagation()}>
+                    {showDropdown ? (
+                      <Select
+                        value={task.status}
+                        onValueChange={(v) => { if (v) handleStatusChange(task.id, v) }}
+                        disabled={isDisabled}
+                      >
+                        <SelectTrigger className="h-7 w-auto min-w-[100px] gap-1 text-xs cursor-pointer">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              <span className="flex items-center gap-1.5 cursor-pointer">
+                                {opt.icon && <opt.icon className="size-3" />}
+                                {opt.label}
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {task.status === "completed" ? "Done ✓" : isDeadlineMissed ? "Overdue" : statusStyles[task.status].label}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
 
-      {totalPages > 1 && (
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={setCurrentPage}
-        />
-      )}
+      <div className="p-4 border-t border-border flex justify-between items-center">
+        <span className="text-xs text-muted-foreground">
+          Showing {filtered.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
+          {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} of {filtered.length} tasks
+        </span>
+        {totalPages > 1 && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+          />
+        )}
+      </div>
 
       <TaskDetailsPanel
         task={selectedTask}

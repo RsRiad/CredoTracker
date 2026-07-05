@@ -43,6 +43,7 @@ export interface TaskFeedback {
   authorAvatar: string
   content: string
   createdAt: string
+  attachmentUrl?: string
 }
 
 export interface ApiTask {
@@ -54,7 +55,7 @@ export interface ApiTask {
   role: "Employee" | "Intern"
   avatar: string
   deadline: string
-  status: "pending" | "in-progress" | "completed" | "missed"
+  status: "pending" | "in-progress" | "completed" | "missed" | "under-review"
   priority: "High" | "Medium" | "Low"
   notes?: string
   reportTo?: string

@@ -23,6 +23,7 @@ interface FeedbackInsertResult {
   task_id: string
   content: string
   created_at: string
+  attachment_url: string | null
   author: FeedbackAuthor | FeedbackAuthor[] | null
 }
 
@@ -34,7 +35,7 @@ export async function POST(
     const supabase = await createClient()
     const { id: taskId } = await params
     const body = await request.json()
-    const { content } = body
+    const { content, attachmentUrl } = body
 
     if (!content || !content.trim()) {
       return NextResponse.json(
@@ -67,7 +68,7 @@ export async function POST(
 
     const taskInfo = task as unknown as TaskInfo
 
-    // Verify user is admin or the report_to supervisor
+    // Verify user is admin, report_to supervisor, or the assignee
     const { data: userProfileData } = await supabase
       .from("profiles")
       .select("role")
@@ -76,11 +77,12 @@ export async function POST(
 
     const userProfile = userProfileData as unknown as UserProfile | null
     const isSupervisor = taskInfo.report_to === user.id
+    const isAssignee = taskInfo.assigned_to === user.id
     const isAdmin = userProfile?.role === "admin"
 
-    if (!isAdmin && !isSupervisor) {
+    if (!isAdmin && !isSupervisor && !isAssignee) {
       return NextResponse.json(
-        { error: "Only admins or supervisors can drop feedback regarding tasks" },
+        { error: "You are not authorized to drop feedback regarding this task" },
         { status: 403 }
       )
     }
@@ -92,12 +94,14 @@ export async function POST(
         task_id: taskId,
         author_id: user.id,
         content: content.trim(),
+        attachment_url: attachmentUrl ? attachmentUrl.trim() : null,
       })
       .select(`
         id,
         task_id,
         content,
         created_at,
+        attachment_url,
         author:profiles!author_id (
           id,
           name,
@@ -116,14 +120,27 @@ export async function POST(
     const insertResult = feedbackData as unknown as FeedbackInsertResult
     const authorProfile = Array.isArray(insertResult.author) ? insertResult.author[0] : insertResult.author
 
-    // Notify the assigned user
-    const authorRoleName = isAdmin ? "Admin" : "Supervisor"
-    await createNotification({
-      userId: taskInfo.assigned_to,
-      type: "task_updated",
-      title: `New Task Feedback`,
-      description: `${authorRoleName} dropped feedback on your task: "${taskInfo.title}"`,
-    })
+    // Notify appropriate user
+    if (isAssignee) {
+      // Assignee posted feedback -> notify supervisor if there is one
+      if (taskInfo.report_to) {
+        await createNotification({
+          userId: taskInfo.report_to,
+          type: "task_updated",
+          title: "New Assignee Feedback",
+          description: `Assignee posted feedback on task: "${taskInfo.title}"`,
+        })
+      }
+    } else {
+      // Supervisor or Admin posted feedback -> notify assignee
+      const authorRoleName = isAdmin ? "Admin" : "Supervisor"
+      await createNotification({
+        userId: taskInfo.assigned_to,
+        type: "task_updated",
+        title: `New Task Feedback`,
+        description: `${authorRoleName} dropped feedback on your task: "${taskInfo.title}"`,
+      })
+    }
 
     return NextResponse.json({
       feedback: {
@@ -134,6 +151,7 @@ export async function POST(
         authorAvatar: authorProfile?.avatar || "",
         content: insertResult.content,
         createdAt: insertResult.created_at,
+        attachmentUrl: insertResult.attachment_url || undefined,
       }
     })
   } catch (error) {

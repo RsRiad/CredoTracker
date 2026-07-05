@@ -174,7 +174,7 @@ export async function PUT(
     // Fetch the task first to check assignment
     const { data: taskToUpdate } = await supabase
       .from("tasks")
-      .select("assigned_to, report_to")
+      .select("assigned_to, report_to, status, deadline, title")
       .eq("id", id)
       .single()
 
@@ -208,7 +208,26 @@ export async function PUT(
       }
 
       if (isAssigned) {
-        // Assigned users can only update status
+        // 1. Block any update if current status is under review
+        if (taskToUpdate.status === "under-review") {
+          return NextResponse.json(
+            { error: "This task is currently under review and cannot be modified until a supervisor responds." },
+            { status: 403 }
+          )
+        }
+
+        // 2. Block status update if task deadline is missed
+        if (taskToUpdate.deadline) {
+          const deadlineDate = new Date(taskToUpdate.deadline)
+          if (deadlineDate < new Date() && taskToUpdate.status !== "completed") {
+            return NextResponse.json(
+              { error: "The task deadline has passed. You cannot update the task status anymore. It is counted as missed." },
+              { status: 403 }
+            )
+          }
+        }
+
+        // 3. Assigned users can only update status
         if (
           title !== undefined ||
           description !== undefined ||
@@ -220,6 +239,14 @@ export async function PUT(
         ) {
           return NextResponse.json(
             { error: "Only task status can be updated by the assignee." },
+            { status: 403 }
+          )
+        }
+
+        // 4. Validate the requested new status is within permitted bounds
+        if (status !== undefined && status !== "pending" && status !== "in-progress" && status !== "under-review") {
+          return NextResponse.json(
+            { error: "You cannot mark this task as completed or missed. You must submit it for review to your supervisor." },
             { status: 403 }
           )
         }
@@ -271,6 +298,36 @@ export async function PUT(
         { error: `Failed to update task: ${updateError.message}` },
         { status: 500 }
       )
+    }
+
+    // Trigger notifications post-update
+    if (!isAdmin) {
+      const isAssigned = taskToUpdate.assigned_to === user.id
+      const isSupervisor = taskToUpdate.report_to === user.id
+
+      if (isAssigned && status === "under-review" && taskToUpdate.report_to) {
+        await createNotification({
+          userId: taskToUpdate.report_to,
+          type: "task_updated",
+          title: "Task Under Review",
+          description: `Assignee submitted task for review: "${taskToUpdate.title}"`,
+        })
+      } else if (isSupervisor && status !== undefined && taskToUpdate.status === "under-review") {
+        await createNotification({
+          userId: taskToUpdate.assigned_to,
+          type: "task_updated",
+          title: `Task Status Updated`,
+          description: `Supervisor updated task status to "${status}": "${taskToUpdate.title}"`,
+        })
+      }
+    } else if (status !== undefined && taskToUpdate.status === "under-review") {
+      // Admin updated status of a review task
+      await createNotification({
+        userId: taskToUpdate.assigned_to,
+        type: "task_updated",
+        title: `Task Status Updated`,
+        description: `Admin updated task status to "${status}": "${taskToUpdate.title}"`,
+      })
     }
 
     // Retrieve updated task, and its feedback, in parallel
