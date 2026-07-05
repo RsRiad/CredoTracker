@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { toast } from "sonner";
 import { WorkLogSubmitData } from "@/components/work-log/TodayLogForm";
 import {
@@ -9,6 +9,8 @@ import {
   AdminTab,
   getTypeTag,
 } from "../_types";
+
+import useSWR from "swr";
 
 // ─── Badge / Champion Data ───────────────────────────────────────────
 
@@ -96,11 +98,6 @@ export interface UseAdminWorkLogsReturn {
 export function useAdminWorkLogs(): UseAdminWorkLogsReturn {
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
 
-  // Database loaded states
-  const [logsList, setLogsList] = useState<AdminWorkLog[]>([]);
-  const [missingList, setMissingList] = useState<MissingMember[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
-
   // Filter states
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTeam, setSelectedTeam] = useState("All");
@@ -116,58 +113,33 @@ export function useAdminWorkLogs(): UseAdminWorkLogsReturn {
   const [exportEndDate, setExportEndDate] = useState("2026-06-30");
   const [exportFormat, setExportFormat] = useState<"xlsx" | "csv">("xlsx");
 
-  // ── Fetch admin logs and missing trackers on mount ─────────────────
-  useEffect(() => {
-    let active = true;
-    const fetchAdminData = async () => {
-      try {
-        const [logsRes, missingRes] = await Promise.all([
-          fetch("/api/work-logs"),
-          fetch("/api/work-logs/missing"),
-        ]);
+  // ── Fetch work logs via SWR ────────────────────────────────────────
+  const { data: logsResponse, mutate: mutateLogs, isLoading: loadingLogs } = useSWR<{ data: AdminWorkLog[] }>(
+    "/api/work-logs",
+    { revalidateOnFocus: false }
+  );
 
-        if (!active) return;
+  // ── Lazy-load missing data via conditional SWR ────────────────────
+  const tabNeedsMissing = activeTab === "overview" || activeTab === "missing" || activeTab === "analytics";
+  const { data: missingResponse, mutate: mutateMissing, isLoading: loadingMissing } = useSWR<{ data: MissingMember[] }>(
+    tabNeedsMissing ? "/api/work-logs/missing" : null,
+    { revalidateOnFocus: false }
+  );
 
-        if (logsRes.ok) {
-          const logsData = await logsRes.json();
-          setLogsList(logsData.data || []);
-        }
-        if (missingRes.ok) {
-          const missingData = await missingRes.json();
-          setMissingList(missingData.data || []);
-        }
-      } catch (err) {
-        console.error("Admin data loading failed:", err);
-      } finally {
-        if (active) setLoadingData(false);
-      }
-    };
-
-    fetchAdminData();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const logsList = logsResponse?.data || [];
+  const missingList = missingResponse?.data || [];
+  const loadingData = loadingLogs || (tabNeedsMissing && !missingResponse && loadingMissing);
 
   const refreshAdminData = useCallback(async () => {
     try {
-      const [logsRes, missingRes] = await Promise.all([
-        fetch("/api/work-logs"),
-        fetch("/api/work-logs/missing"),
+      await Promise.all([
+        mutateLogs(),
+        tabNeedsMissing ? mutateMissing() : Promise.resolve(),
       ]);
-
-      if (logsRes.ok) {
-        const logsData = await logsRes.json();
-        setLogsList(logsData.data || []);
-      }
-      if (missingRes.ok) {
-        const missingData = await missingRes.json();
-        setMissingList(missingData.data || []);
-      }
     } catch (err) {
       console.error("Admin data loading failed:", err);
     }
-  }, []);
+  }, [mutateLogs, mutateMissing, tabNeedsMissing]);
 
   const handleEditLog = useCallback(async (logId: string, data: WorkLogSubmitData) => {
     try {

@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState } from "react"
+import useSWR from "swr"
 import { StatCard } from "@/components/widgets/StatCard"
 import { PerformanceTable } from "@/components/widgets/PerformanceTable"
 import { AnalyticsSection } from "@/components/dashboard/AnalyticsSection"
@@ -45,36 +46,13 @@ interface DashboardStats {
 }
 
 export default function AdminDashboard() {
-  const [data, setData] = useState<DashboardStats | null>(null)
-  const [loading, setLoading] = useState(true)
   const [year, setYear] = useState(new Date().getFullYear())
   const [month, setMonth] = useState(new Date().getMonth())
 
-  const fetchStats = useCallback(async (selectedYear: number, selectedMonth: number) => {
-    try {
-      setLoading(true)
-      const res = await fetch(`/api/dashboard/stats?year=${selectedYear}&month=${selectedMonth}`)
-      if (!res.ok) throw new Error("Failed to fetch dashboard stats")
-      const json = await res.json()
-      setData(json)
-    } catch (err) {
-      console.error("Dashboard fetch error:", err)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => {
-      if (active) {
-        fetchStats(year, month)
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [year, month, fetchStats])
+  const { data, isLoading: loading } = useSWR<DashboardStats>(
+    `/api/dashboard/stats?year=${year}&month=${month}`,
+    { revalidateOnFocus: false }
+  )
 
   const handleYearChange = (newYear: number) => {
     setYear(newYear)

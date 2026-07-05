@@ -33,6 +33,7 @@ export async function updateSession(request: NextRequest) {
     console.error('Supabase auth error (getUser):', error)
   }
 
+  // Only check authentication — role-based access is handled by API routes & layouts
   if (!user
     && !request.nextUrl.pathname.startsWith('/login')
     && !request.nextUrl.pathname.startsWith('/api/auth')
@@ -42,28 +43,6 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)
-  }
-
-  if (user) {
-    try {
-      const { data: profile } = await supabase
-        .from('profiles').select('role').eq('id', user.id).single()
-
-      if (profile) {
-        const path = request.nextUrl.pathname
-        if (profile.role === 'intern' && path.startsWith('/admin')) {
-          return NextResponse.redirect(new URL('/intern', request.url))
-        }
-        if (profile.role === 'employee' && path.startsWith('/admin')) {
-          return NextResponse.redirect(new URL('/employee', request.url))
-        }
-        if ((profile.role === 'admin') && (path.startsWith('/intern') || path.startsWith('/employee'))) {
-          return NextResponse.redirect(new URL('/admin/dashboard', request.url))
-        }
-      }
-    } catch (error) {
-      console.error('Supabase profile query error:', error)
-    }
   }
 
   return supabaseResponse

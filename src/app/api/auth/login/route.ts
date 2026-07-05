@@ -82,28 +82,33 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', data.user.id)
-      .single()
-
-    // Record login activity
+    // Run post-login operations in parallel for speed
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
       || request.headers.get('x-real-ip')
       || '127.0.0.1'
 
-    await supabase.from('activity_logs').insert({
-      user_id: data.user.id,
-      action: 'Login',
-      ip_address: ip,
-    })
+    const [profileResult] = await Promise.all([
+      // Fetch profile
+      supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', data.user.id)
+        .single(),
+      // Record login activity
+      supabase.from('activity_logs').insert({
+        user_id: data.user.id,
+        action: 'Login',
+        ip_address: ip,
+      }),
+    ])
 
-    // Update status to active in role table using admin client (bypassing RLS)
+    const profile = profileResult.data
+
+    // Update status to active (fire-and-forget, don't block the response)
     if (profile?.role === 'intern') {
-      await adminClient.from('interns').update({ status: 'active' }).eq('id', data.user.id)
+      adminClient.from('interns').update({ status: 'active' }).eq('id', data.user.id).then(() => {})
     } else if (profile?.role === 'employee') {
-      await adminClient.from('employees').update({ status: 'active' }).eq('id', data.user.id)
+      adminClient.from('employees').update({ status: 'active' }).eq('id', data.user.id).then(() => {})
     }
 
     return NextResponse.json({

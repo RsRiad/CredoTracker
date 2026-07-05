@@ -1,41 +1,43 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
+import useSWR from "swr"
 import type { Employee } from "@/lib/employees"
 import { createClient } from "@/lib/supabase/browser"
 
+interface EmployeesResponse {
+  data: Employee[]
+  totalPages: number
+  total: number
+  page: number
+}
+
 export function useEmployees() {
-  const [employees, setEmployees] = useState<Employee[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
   const [itemsPerPage, setItemsPerPage] = useState(6)
-  const [totalPages, setTotalPages] = useState(1)
   const [query, setQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [currentPage, setCurrentPage] = useState(1)
 
-  const refresh = useCallback(async (showLoading = true) => {
-    try {
-      if (showLoading) setLoading(true)
-      const params = new URLSearchParams({
-        page: currentPage.toString(),
-        limit: itemsPerPage.toString(),
-      })
-      if (query) params.append("search", query)
-      if (statusFilter !== "all") params.append("status", statusFilter)
+  // Build the SWR key from all filter/pagination state
+  const params = new URLSearchParams({
+    page: currentPage.toString(),
+    limit: itemsPerPage.toString(),
+  })
+  if (query) params.append("search", query)
+  if (statusFilter !== "all") params.append("status", statusFilter)
 
-      const res = await fetch(`/api/employees?${params}`)
-      if (!res.ok) throw new Error("Failed to fetch employees")
-      const data = await res.json()
-      setEmployees(data.data || [])
-      setTotalPages(data.totalPages || 1)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load employees")
-    } finally {
-      if (showLoading) setLoading(false)
-    }
-  }, [currentPage, query, statusFilter, itemsPerPage])
+  const swrKey = `/api/employees?${params}`
 
+  const { data: response, error: swrError, isLoading: loading, mutate } = useSWR<EmployeesResponse>(
+    swrKey,
+    { revalidateOnFocus: false }
+  )
+
+  const employees = response?.data || []
+  const totalPages = response?.totalPages || 1
+  const error = swrError?.message || ""
+
+  // Load user preferences on mount
   useEffect(() => {
     fetch("/api/settings/preferences")
       .then((r) => r.json())
@@ -47,16 +49,9 @@ export function useEmployees() {
       .catch((err) => console.error("Failed to load preferences:", err))
   }, [])
 
-  useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => {
-      if (active) refresh(true)
-    })
-    return () => { active = false }
-  }, [refresh])
-
-  const refreshRef = useRef(refresh)
-  useEffect(() => { refreshRef.current = refresh }, [refresh])
+  // Realtime subscription — trigger SWR revalidation on DB changes
+  const mutateRef = useRef(mutate)
+  useEffect(() => { mutateRef.current = mutate }, [mutate])
 
   useEffect(() => {
     const supabase = createClient()
@@ -65,12 +60,12 @@ export function useEmployees() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "profiles" },
-        () => refreshRef.current(false)
+        () => mutateRef.current()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "employees" },
-        () => refreshRef.current(false)
+        () => mutateRef.current()
       )
       .subscribe()
 
@@ -78,6 +73,10 @@ export function useEmployees() {
       supabase.removeChannel(channel)
     }
   }, [])
+
+  const refresh = useCallback(async () => {
+    await mutate()
+  }, [mutate])
 
   const addEmployee = useCallback(async (emp: Employee) => {
     const res = await fetch("/api/employees", {
@@ -89,8 +88,8 @@ export function useEmployees() {
       const err = await res.json()
       throw new Error(err.error || "Failed to create employee")
     }
-    await refresh(false)
-  }, [refresh])
+    await mutate()
+  }, [mutate])
 
   const editEmployee = useCallback(async (emp: Employee) => {
     const res = await fetch(`/api/employees/${emp.id}`, {
@@ -103,9 +102,9 @@ export function useEmployees() {
       throw new Error(err.error || "Failed to update employee")
     }
     const { employee: updated } = await res.json()
-    setEmployees((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+    await mutate()
     return updated
-  }, [])
+  }, [mutate])
 
   const deleteEmployee = useCallback(async (id: string) => {
     const res = await fetch(`/api/employees/${id}`, { method: "DELETE" })
@@ -113,8 +112,8 @@ export function useEmployees() {
       const err = await res.json()
       throw new Error(err.error || "Failed to delete employee")
     }
-    setEmployees((prev) => prev.filter((e) => e.id !== id))
-  }, [])
+    await mutate()
+  }, [mutate])
 
   return {
     employees,

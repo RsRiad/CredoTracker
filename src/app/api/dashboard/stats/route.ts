@@ -97,46 +97,55 @@ export async function GET(request: Request) {
     const yearStart = new Date(year, 0, 1).toISOString()
     const yearEnd = new Date(year + 1, 0, 1).toISOString()
 
-    // Execute 18 independent queries concurrently
+    // Consolidated: 6 queries instead of 18+1
     const [
-      { count: empCount },
-      { count: internCount },
-      { count: activeTaskCount },
-      { count: missedTaskCount },
-      { count: empsThisMonth },
-      { count: empsLastMonth },
-      { count: internsThisMonth },
-      { count: internsLastMonth },
-      { count: activeThisMonth },
-      { count: activeLastMonth },
-      { count: missedThisMonth },
-      { count: missedLastMonth },
-      { data: yearTasks },
-      { count: completedCount },
-      { count: inProgressCount },
-      { count: pendingCount },
-      { count: monthMissedCount },
-      { data: allTasks },
+      empResult,
+      internResult,
+      tasksByCreatedResult,
+      yearTasksResult,
+      monthTasksResult,
+      monthTasksWithAssigneeResult,
     ] = await Promise.all([
-      supabase.from("employees").select("id", { count: "exact", head: true }).lt("created_at", nextMonthStart),
-      supabase.from("interns").select("id", { count: "exact", head: true }).lt("created_at", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).in("status", ["pending", "in-progress"]).lt("created_at", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").lt("created_at", nextMonthStart),
-      supabase.from("employees").select("id", { count: "exact", head: true }).gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
-      supabase.from("employees").select("id", { count: "exact", head: true }).gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
-      supabase.from("interns").select("id", { count: "exact", head: true }).gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
-      supabase.from("interns").select("id", { count: "exact", head: true }).gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).in("status", ["pending", "in-progress"]).gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).in("status", ["pending", "in-progress"]).gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").gte("created_at", thisMonthStart).lt("created_at", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").gte("created_at", lastMonthStart).lt("created_at", thisMonthStart),
+      // All employees with their created_at (for total + MoM)
+      supabase.from("employees").select("id, created_at").lt("created_at", nextMonthStart),
+      // All interns with their created_at (for total + MoM)
+      supabase.from("interns").select("id, created_at").lt("created_at", nextMonthStart),
+      // Tasks by created_at for stat cards (active/missed counts + MoM)
+      supabase.from("tasks").select("id, status, created_at").lt("created_at", nextMonthStart),
+      // Year tasks for monthly completion chart
       supabase.from("tasks").select("status, deadline").gte("deadline", yearStart).lt("deadline", yearEnd),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "completed").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "in-progress").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "pending").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).eq("status", "missed").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
-      supabase.from("tasks").select("assigned_to, status").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+      // Month tasks for status donut
+      supabase.from("tasks").select("id, status").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
+      // Month tasks with assignee for performance table + profiles
+      supabase.from("tasks").select("assigned_to, status, profiles!assigned_to(id, name, avatar, role)").gte("deadline", thisMonthStart).lt("deadline", nextMonthStart),
     ])
+
+    const employees = empResult.data || []
+    const internsList = internResult.data || []
+    const tasksByCreated = tasksByCreatedResult.data || []
+    const yearTasks = yearTasksResult.data || []
+    const monthTasks = monthTasksResult.data || []
+    const allTasks = monthTasksWithAssigneeResult.data || []
+
+    // Compute employee counts
+    const empCount = employees.length
+    const empsThisMonth = employees.filter(e => e.created_at >= thisMonthStart && e.created_at < nextMonthStart).length
+    const empsLastMonth = employees.filter(e => e.created_at >= lastMonthStart && e.created_at < thisMonthStart).length
+
+    // Compute intern counts
+    const internCount = internsList.length
+    const internsThisMonth = internsList.filter(i => i.created_at >= thisMonthStart && i.created_at < nextMonthStart).length
+    const internsLastMonth = internsList.filter(i => i.created_at >= lastMonthStart && i.created_at < thisMonthStart).length
+
+    // Compute task counts from created_at data
+    const activeStatuses = new Set(["pending", "in-progress"])
+    const activeTaskCount = tasksByCreated.filter(t => activeStatuses.has(t.status)).length
+    const missedTaskCount = tasksByCreated.filter(t => t.status === "missed").length
+
+    const activeThisMonth = tasksByCreated.filter(t => activeStatuses.has(t.status) && t.created_at >= thisMonthStart && t.created_at < nextMonthStart).length
+    const activeLastMonth = tasksByCreated.filter(t => activeStatuses.has(t.status) && t.created_at >= lastMonthStart && t.created_at < thisMonthStart).length
+    const missedThisMonth = tasksByCreated.filter(t => t.status === "missed" && t.created_at >= thisMonthStart && t.created_at < nextMonthStart).length
+    const missedLastMonth = tasksByCreated.filter(t => t.status === "missed" && t.created_at >= lastMonthStart && t.created_at < thisMonthStart).length
 
     function calcChange(current: number, previous: number): string {
       if (previous === 0) return current > 0 ? `↑ 100% from last month` : "No change"
@@ -147,28 +156,32 @@ export async function GET(request: Request) {
     }
 
     const stats = {
-      totalEmployees: { value: empCount ?? 0, change: calcChange(empsThisMonth ?? 0, empsLastMonth ?? 0) },
-      totalInterns: { value: internCount ?? 0, change: calcChange(internsThisMonth ?? 0, internsLastMonth ?? 0) },
-      activeTasks: { value: activeTaskCount ?? 0, change: calcChange(activeThisMonth ?? 0, activeLastMonth ?? 0) },
-      missedTasks: { value: missedTaskCount ?? 0, change: calcChange(missedThisMonth ?? 0, missedLastMonth ?? 0) },
+      totalEmployees: { value: empCount, change: calcChange(empsThisMonth, empsLastMonth) },
+      totalInterns: { value: internCount, change: calcChange(internsThisMonth, internsLastMonth) },
+      activeTasks: { value: activeTaskCount, change: calcChange(activeThisMonth, activeLastMonth) },
+      missedTasks: { value: missedTaskCount, change: calcChange(missedThisMonth, missedLastMonth) },
     }
 
     // ── Monthly Task Completion Chart ──────────────────────────
 
     const monthlyData: MonthlyData[] = MONTH_NAMES.map((name, idx) => {
-      const monthTasks = (yearTasks || []).filter((t) => {
+      const mTasks = yearTasks.filter((t) => {
         const d = new Date(t.deadline)
         return d.getMonth() === idx
       })
-      const total = monthTasks.length
-      const completed = monthTasks.filter((t) => t.status === "completed").length
+      const total = mTasks.length
+      const completed = mTasks.filter((t) => t.status === "completed").length
       const rate = total > 0 ? Math.round((completed / total) * 100) : 0
       return { name, completed: rate }
     })
 
     // ── Task Status Donut (filtered for selected month/year) ──
 
-    const totalTasks = (completedCount ?? 0) + (inProgressCount ?? 0) + (monthMissedCount ?? 0) + (pendingCount ?? 0)
+    const completedCount = monthTasks.filter(t => t.status === "completed").length
+    const inProgressCount = monthTasks.filter(t => t.status === "in-progress").length
+    const pendingCount = monthTasks.filter(t => t.status === "pending").length
+    const monthMissedCount = monthTasks.filter(t => t.status === "missed").length
+    const totalTasks = completedCount + inProgressCount + monthMissedCount + pendingCount
 
     function pct(val: number): string {
       if (totalTasks === 0) return "0%"
@@ -176,37 +189,32 @@ export async function GET(request: Request) {
     }
 
     const statusData: StatusData[] = [
-      { name: "Completed", value: completedCount ?? 0, color: "#86efac", percent: pct(completedCount ?? 0) },
-      { name: "In Progress", value: inProgressCount ?? 0, color: "#fcd34d", percent: pct(inProgressCount ?? 0) },
-      { name: "Pending", value: pendingCount ?? 0, color: "#93c5fd", percent: pct(pendingCount ?? 0) },
-      { name: "Missed", value: monthMissedCount ?? 0, color: "#fca5a5", percent: pct(monthMissedCount ?? 0) },
+      { name: "Completed", value: completedCount, color: "#86efac", percent: pct(completedCount) },
+      { name: "In Progress", value: inProgressCount, color: "#fcd34d", percent: pct(inProgressCount) },
+      { name: "Pending", value: pendingCount, color: "#93c5fd", percent: pct(pendingCount) },
+      { name: "Missed", value: monthMissedCount, color: "#fca5a5", percent: pct(monthMissedCount) },
     ]
 
-    // ── Performance Table (filtered for selected month/year) ──
+    // ── Performance Table (from the joined query result) ──
 
     // Aggregate per user
     const userTaskMap = new Map<string, { given: number; completed: number; missed: number }>()
-    for (const t of allTasks || []) {
+    const profileMap = new Map<string, { name: string; avatar: string; role: string }>()
+
+    for (const t of allTasks) {
       const uid = t.assigned_to
       if (!userTaskMap.has(uid)) userTaskMap.set(uid, { given: 0, completed: 0, missed: 0 })
       const entry = userTaskMap.get(uid)!
       entry.given++
       if (t.status === "completed") entry.completed++
       if (t.status === "missed") entry.missed++
-    }
 
-    // Get user profiles for the users who have tasks
-    const userIds = Array.from(userTaskMap.keys())
-    const profileMap = new Map<string, { name: string; avatar: string; role: string }>()
-
-    if (userIds.length > 0) {
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, name, avatar, role")
-        .in("id", userIds)
-
-      for (const p of profiles || []) {
-        profileMap.set(p.id, { name: p.name, avatar: p.avatar || "", role: p.role })
+      // Extract profile from the joined data
+      if (!profileMap.has(uid) && t.profiles) {
+        const p = Array.isArray(t.profiles) ? t.profiles[0] : t.profiles
+        if (p) {
+          profileMap.set(uid, { name: p.name, avatar: p.avatar || "", role: p.role })
+        }
       }
     }
 

@@ -1,15 +1,19 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
+import useSWR from "swr"
 import type { Intern } from "@/lib/interns"
 import { createClient } from "@/lib/supabase/browser"
 
+interface InternsResponse {
+  data: Intern[]
+  totalPages: number
+  total: number
+  page: number
+}
+
 export function useInterns() {
-  const [interns, setInterns] = useState<Intern[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
   const [itemsPerPage, setItemsPerPage] = useState(6)
-  const [totalPages, setTotalPages] = useState(1)
   const [query, setQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [currentPage, setCurrentPage] = useState(1)
@@ -17,28 +21,26 @@ export function useInterns() {
   const [detailLoading, setDetailLoading] = useState(false)
   const loadedInternIdRef = useRef<string | null>(null)
 
-  const refresh = useCallback(async (showLoading = true) => {
-    try {
-      if (showLoading) setLoading(true)
-      const params = new URLSearchParams({
-        page: currentPage.toString(),
-        limit: itemsPerPage.toString(),
-      })
-      if (query) params.append("search", query)
-      if (statusFilter !== "all") params.append("status", statusFilter)
+  // Build the SWR key from all filter/pagination state
+  const params = new URLSearchParams({
+    page: currentPage.toString(),
+    limit: itemsPerPage.toString(),
+  })
+  if (query) params.append("search", query)
+  if (statusFilter !== "all") params.append("status", statusFilter)
 
-      const res = await fetch(`/api/interns?${params}`)
-      if (!res.ok) throw new Error("Failed to fetch interns")
-      const data = await res.json()
-      setInterns(data.data || [])
-      setTotalPages(data.totalPages || 1)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load interns")
-    } finally {
-      if (showLoading) setLoading(false)
-    }
-  }, [currentPage, query, statusFilter, itemsPerPage])
+  const swrKey = `/api/interns?${params}`
 
+  const { data: response, error: swrError, isLoading: loading, mutate } = useSWR<InternsResponse>(
+    swrKey,
+    { revalidateOnFocus: false }
+  )
+
+  const interns = response?.data || []
+  const totalPages = response?.totalPages || 1
+  const error = swrError?.message || ""
+
+  // Load user preferences on mount
   useEffect(() => {
     fetch("/api/settings/preferences")
       .then((r) => r.json())
@@ -50,16 +52,9 @@ export function useInterns() {
       .catch((err) => console.error("Failed to load preferences:", err))
   }, [])
 
-  useEffect(() => {
-    let active = true
-    Promise.resolve().then(() => {
-      if (active) refresh(true)
-    })
-    return () => { active = false }
-  }, [refresh])
-
-  const refreshRef = useRef(refresh)
-  useEffect(() => { refreshRef.current = refresh }, [refresh])
+  // Realtime subscription — trigger SWR revalidation on DB changes
+  const mutateRef = useRef(mutate)
+  useEffect(() => { mutateRef.current = mutate }, [mutate])
 
   useEffect(() => {
     const supabase = createClient()
@@ -68,12 +63,12 @@ export function useInterns() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "profiles" },
-        () => refreshRef.current(false)
+        () => mutateRef.current()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "interns" },
-        () => refreshRef.current(false)
+        () => mutateRef.current()
       )
       .subscribe()
 
@@ -82,6 +77,7 @@ export function useInterns() {
     }
   }, [])
 
+  // Fetch intern details when selected
   useEffect(() => {
     if (!selectedIntern?.id) {
       loadedInternIdRef.current = null
@@ -110,6 +106,10 @@ export function useInterns() {
     return () => { active = false }
   }, [selectedIntern?.id])
 
+  const refresh = useCallback(async () => {
+    await mutate()
+  }, [mutate])
+
   const addIntern = useCallback(async (intern: Intern) => {
     const res = await fetch("/api/interns", {
       method: "POST",
@@ -121,9 +121,9 @@ export function useInterns() {
       throw new Error(err.error || "Failed to create intern")
     }
     const { intern: created } = await res.json()
-    setInterns((prev) => [created, ...prev])
+    await mutate()
     return created
-  }, [])
+  }, [mutate])
 
   const editIntern = useCallback(async (intern: Intern) => {
     const res = await fetch(`/api/interns/${intern.id}`, {
@@ -136,14 +136,14 @@ export function useInterns() {
       throw new Error(err.error || "Failed to update intern")
     }
     const { intern: updated } = await res.json()
-    setInterns((prev) => prev.map((i) => (i.id === updated.id ? updated : i)))
+    await mutate()
     setSelectedIntern((prev) =>
       prev && prev.id === updated.id
         ? { ...updated, activityLogs: prev.activityLogs }
         : prev
     )
     return updated
-  }, [])
+  }, [mutate])
 
   const deleteIntern = useCallback(async (id: string) => {
     const res = await fetch(`/api/interns/${id}`, { method: "DELETE" })
@@ -151,9 +151,9 @@ export function useInterns() {
       const err = await res.json()
       throw new Error(err.error || "Failed to delete intern")
     }
-    setInterns((prev) => prev.filter((i) => i.id !== id))
+    await mutate()
     setSelectedIntern(null)
-  }, [])
+  }, [mutate])
 
   return {
     interns,

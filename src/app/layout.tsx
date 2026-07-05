@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { AuthProvider } from "@/components/providers/auth-provider";
+import { SWRProvider } from "@/components/providers/swr-provider";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 import Script from "next/script";
@@ -40,8 +41,10 @@ export default function RootLayout({
         <Script id="theme-script" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: themeScript }} />
         <ThemeProvider>
           <AuthProvider>
-            {children}
-            <Toaster />
+            <SWRProvider>
+              {children}
+              <Toaster />
+            </SWRProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

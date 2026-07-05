@@ -110,9 +110,12 @@ export async function GET(request: Request) {
       query = query.eq("work_type", workType)
     }
 
-    if (startDate) {
-      query = query.gte("date", startDate)
-    }
+    // Default to current month if no date range specified
+    const effectiveStartDate = startDate || (() => {
+      const now = new Date()
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`
+    })()
+    query = query.gte("date", effectiveStartDate)
 
     if (endDate) {
       query = query.lte("date", endDate)
@@ -127,16 +130,14 @@ export async function GET(request: Request) {
       query = query.or(`description.ilike.%${q}%,output.ilike.%${q}%,company_benefit.ilike.%${q}%,profiles.name.ilike.%${q}%`)
     }
 
-    // Pagination support
+    // Pagination support — default to 200 rows max
     const limit = searchParams.get("limit")
     const page = searchParams.get("page")
-    if (limit) {
-      const limitVal = parseInt(limit, 10)
-      const pageVal = page ? parseInt(page, 10) : 1
-      const from = (pageVal - 1) * limitVal
-      const to = from + limitVal - 1
-      query = query.range(from, to)
-    }
+    const limitVal = limit ? parseInt(limit, 10) : 200
+    const pageVal = page ? parseInt(page, 10) : 1
+    const from = (pageVal - 1) * limitVal
+    const to = from + limitVal - 1
+    query = query.range(from, to)
 
     const { data, error } = await query
 

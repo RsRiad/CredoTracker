@@ -5,59 +5,63 @@ export async function GET(request: Request) {
   try {
     const supabase = await createClient()
 
-    // 1. Auth check
+    // 1. Auth + role check in one step
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // Verify admin role
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single()
-
-    if (profile?.role !== "admin") {
-      return NextResponse.json({ error: "Forbidden: Admin access only" }, { status: 403 })
-    }
-
-    // 2. Fetch all employees and interns profiles
-    const { data: members, error: membersError } = await supabase
-      .from("profiles")
-      .select(`
-        id,
-        name,
-        role,
-        avatar,
-        employees!id (
-          team
-        ),
-        interns!id (
-          role_title
-        )
-      `)
-      .in("role", ["employee", "intern"])
-
-    if (membersError) {
-      return NextResponse.json({ error: membersError.message }, { status: 500 })
-    }
-
-    // 3. Fetch all logs for this month
+    // 2. Fetch profile, members, and month logs in parallel
     const now = new Date()
     const currentYear = now.getFullYear()
     const currentMonthIndex = now.getMonth()
     const currentMonthStr = String(currentMonthIndex + 1).padStart(2, "0")
     const monthPrefix = `${currentYear}-${currentMonthStr}`
 
-    const { data: monthLogs, error: logsError } = await supabase
-      .from("work_logs")
-      .select("user_id, date")
-      .gte("date", `${monthPrefix}-01`)
+    const [profileResult, membersResult, monthLogsResult] = await Promise.all([
+      // Verify admin role
+      supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single(),
+      // Fetch all employees and interns profiles
+      supabase
+        .from("profiles")
+        .select(`
+          id,
+          name,
+          role,
+          avatar,
+          employees!id (
+            team
+          ),
+          interns!id (
+            role_title
+          )
+        `)
+        .in("role", ["employee", "intern"]),
+      // Fetch all logs for this month
+      supabase
+        .from("work_logs")
+        .select("user_id, date")
+        .gte("date", `${monthPrefix}-01`),
+    ])
 
-    if (logsError) {
-      return NextResponse.json({ error: logsError.message }, { status: 500 })
+    if (profileResult.data?.role !== "admin") {
+      return NextResponse.json({ error: "Forbidden: Admin access only" }, { status: 403 })
     }
+
+    if (membersResult.error) {
+      return NextResponse.json({ error: membersResult.error.message }, { status: 500 })
+    }
+
+    if (monthLogsResult.error) {
+      return NextResponse.json({ error: monthLogsResult.error.message }, { status: 500 })
+    }
+
+    const members = membersResult.data
+    const monthLogs = monthLogsResult.data
 
     // Map logs to users: Map<userId, Set<dateStr>>
     const userLogsMap = new Map<string, Set<string>>()

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import type { ApiIntern, PaginatedResponse } from "@/lib/types"
 import { calculateActivityStats } from "@/lib/activity"
-import { syncInactiveStatuses } from "@/lib/status-sync"
 
 export async function GET(request: Request) {
   try {
@@ -13,9 +12,6 @@ export async function GET(request: Request) {
     const status = searchParams.get("status")
 
     const supabase = await createClient()
-
-    // Sync any inactive statuses first
-    await syncInactiveStatuses(supabase, 'intern')
 
     let query = supabase
       .from("interns")

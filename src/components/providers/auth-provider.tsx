@@ -84,30 +84,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const u = session?.user ?? null
       setUser(u)
       if (u) {
-        // Load profile (cached or from DB)
-        let currentProfile: Profile | null = null
+        // Try cache first for instant display
+        let hasCachedProfile = false
         const cached = localStorage.getItem(`profile_${u.id}`)
         if (cached) {
-          try { currentProfile = JSON.parse(cached) } catch {}
-        }
-        if (!currentProfile) {
-          const { data } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', u.id)
-            .single()
-          if (data) currentProfile = data as Profile
+          try {
+            const cachedProfile = JSON.parse(cached) as Profile
+            setProfile(cachedProfile)
+            hasCachedProfile = true
+          } catch {}
         }
 
-        if (currentProfile) {
-          setProfile(currentProfile)
-          localStorage.setItem(`profile_${u.id}`, JSON.stringify(currentProfile))
+        if (!hasCachedProfile) {
+          // No cache — must fetch before we can proceed
+          await fetchProfile(u.id)
         }
-        fetchProfile(u.id)
 
         // Heartbeat: restore 'active' status (undoes beacon if this was just a refresh)
+        const currentProfile = hasCachedProfile
+          ? (JSON.parse(cached!) as Profile)
+          : profileRef.current
+
         if (currentProfile && (currentProfile.role === 'intern' || currentProfile.role === 'employee')) {
           fetch('/api/auth/heartbeat', { method: 'POST' }).catch(() => {})
+        }
+
+        // Background refresh to pick up any server-side changes (non-blocking)
+        if (hasCachedProfile) {
+          fetchProfile(u.id)
         }
       }
       setLoading(false)

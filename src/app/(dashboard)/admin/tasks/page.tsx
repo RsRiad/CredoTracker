@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import useSWR from "swr"
 import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 import { Task } from "@/lib/tasks"
@@ -12,34 +13,18 @@ import { toast } from "sonner"
 const ITEMS_PER_PAGE = 8
 
 export default function AdminTasks() {
-  const [tasks, setTasks] = React.useState<Task[]>([])
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState("")
+  const { data: tasksResponse, error: fetchError, isLoading: loading, mutate } = useSWR<{ data: Task[] }>(
+    "/api/tasks",
+    { revalidateOnFocus: false }
+  )
+  const tasks = tasksResponse?.data || []
+  const error = fetchError?.message || ""
   const [sheetOpen, setSheetOpen] = React.useState(false)
   const [editSheetOpen, setEditSheetOpen] = React.useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
   const [selectedTask, setSelectedTask] = React.useState<Task | null>(null)
   const [activeTab, setActiveTab] = React.useState("all")
   const [currentPage, setCurrentPage] = React.useState(1)
-
-  const fetchTasks = async () => {
-    try {
-      setLoading(true)
-      const res = await fetch("/api/tasks")
-      if (!res.ok) throw new Error("Failed to fetch tasks")
-      const data = await res.json()
-      setTasks(data.data || [])
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load tasks")
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchTasks()
-  }, [])
 
   const filteredTasks = React.useMemo(() => {
     if (activeTab === "all") return tasks
@@ -74,7 +59,11 @@ export default function AdminTasks() {
     try {
       const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" })
       if (!res.ok) throw new Error("Failed to delete task")
-      setTasks((prev) => prev.filter((t) => t.id !== taskId))
+      // Optimistically remove from cache
+      mutate(
+        (current) => current ? { data: current.data.filter((t) => t.id !== taskId) } : current,
+        { revalidate: false }
+      )
       setSelectedTask(null)
       toast.success("Task deleted")
     } catch (err) {
@@ -91,7 +80,10 @@ export default function AdminTasks() {
       })
       if (!res.ok) throw new Error("Failed to update task")
       const { task } = await res.json()
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)))
+      mutate(
+        (current) => current ? { data: current.data.map((t) => (t.id === task.id ? task : t)) } : current,
+        { revalidate: false }
+      )
       setSelectedTask(null)
       toast.success("Task updated")
     } catch (err) {
@@ -108,7 +100,10 @@ export default function AdminTasks() {
       })
       if (!res.ok) throw new Error("Failed to create task")
       const { task } = await res.json()
-      setTasks((prev) => [task, ...prev])
+      mutate(
+        (current) => current ? { data: [task, ...current.data] } : { data: [task] },
+        { revalidate: false }
+      )
       toast.success("Task created")
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create task")
@@ -141,7 +136,7 @@ export default function AdminTasks() {
       ) : error ? (
         <div className="flex flex-col items-center justify-center py-12 gap-4">
           <p className="text-destructive">{error}</p>
-          <Button onClick={fetchTasks}>Retry</Button>
+          <Button onClick={() => mutate()}>Retry</Button>
         </div>
       ) : (
         <div className="rounded-xl border bg-card shadow-sm">
